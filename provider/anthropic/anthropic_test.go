@@ -132,7 +132,8 @@ func TestEncodeOptions(t *testing.T) {
 	req.ToolChoice = &gollmiver.ToolChoice{Mode: gollmiver.ToolChoiceRequired}
 	req.ResponseFormat = &gollmiver.ResponseFormat{Schema: map[string]any{"type": "object"}}
 	req.Reasoning = &gollmiver.ReasoningConfig{Effort: "low", BudgetTokens: new(2048)}
-	if _, err := provider(t, url).Complete(context.Background(), req); err != nil {
+	req.MaxTokens = new(4096)
+	if _, err := provider(t, url, func(c *gollmiver.Config) { c.Model = "claude-sonnet-4-6" }).Complete(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
 	b := s.body
@@ -313,5 +314,79 @@ func TestForcedToolChoiceOnNewModels(t *testing.T) {
 	}
 	if _, err := provider(t, url, func(c *gollmiver.Config) { c.Model = "claude-opus-5" }).Complete(context.Background(), req); err != nil {
 		t.Errorf("opus 5 accepts forced tool choice: %v", err)
+	}
+}
+
+func TestReasoningByModel(t *testing.T) {
+	for _, tc := range []struct {
+		name, model string
+		r           gollmiver.ReasoningConfig
+		fallback    bool
+		wantErr     bool
+		check       func(body map[string]any) bool
+	}{
+		{"none disables thinking", "claude-opus-4-8", gollmiver.ReasoningConfig{Effort: "none"}, false, false,
+			func(b map[string]any) bool {
+				return b["thinking"].(map[string]any)["type"] == "disabled" && b["output_config"] == nil
+			}},
+		{"none on always-on is refused", "claude-opus-5-5", gollmiver.ReasoningConfig{Effort: "none"}, false, true, nil},
+		{"none on always-on dropped under fallback", "claude-opus-5-5", gollmiver.ReasoningConfig{Effort: "none"}, true, false,
+			func(b map[string]any) bool { return b["thinking"] == nil && b["output_config"] == nil }},
+		{"xhigh refused on 4.6", "claude-sonnet-4-6", gollmiver.ReasoningConfig{Effort: "xhigh"}, false, true, nil},
+		{"budget on 4.5", "claude-haiku-4-5", gollmiver.ReasoningConfig{BudgetTokens: new(2048)}, false, false,
+			func(b map[string]any) bool { return b["thinking"].(map[string]any)["budget_tokens"] == 2048.0 }},
+		{"effort on budget-only 4.5", "claude-haiku-4-5", gollmiver.ReasoningConfig{Effort: "high"}, false, true, nil},
+		{"budget refused on adaptive-only", "claude-sonnet-5-5", gollmiver.ReasoningConfig{BudgetTokens: new(2048)}, false, true, nil},
+		{"budget too large", "claude-sonnet-4-6", gollmiver.ReasoningConfig{BudgetTokens: new(8192)}, false, true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, url := serve(t, "recorded/complete.json")
+			req := ask()
+			req.MaxTokens = new(4096)
+			req.Reasoning = &tc.r
+			_, err := provider(t, url, func(c *gollmiver.Config) { c.Model = tc.model; c.Fallback = tc.fallback }).Complete(context.Background(), req)
+			if tc.wantErr {
+				if !errors.Is(err, gollmiver.ErrUnsupported) || s.n != 0 {
+					t.Errorf("err = %v, sent %d", err, s.n)
+				}
+				return
+			}
+			if err != nil || !tc.check(s.body) {
+				t.Errorf("err %v, body %v", err, s.body)
+			}
+		})
+	}
+}
+
+func TestMidSystemOnOldModels(t *testing.T) {
+	s, url := serve(t, "recorded/complete.json")
+	req := ask()
+	req.Messages = append(req.Messages, gollmiver.Message{Role: gollmiver.RoleAssistant, Parts: []gollmiver.Part{gollmiver.TextPart{Text: "ok"}}}, gollmiver.System("be brief"))
+	old := func(c *gollmiver.Config) { c.Model = "claude-sonnet-4-6" }
+	if _, err := provider(t, url, old).Complete(context.Background(), req); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("fallback off: err = %v", err)
+	}
+	if _, err := provider(t, url, old, func(c *gollmiver.Config) { c.Fallback = true }).Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	msgs := s.body["messages"].([]any)
+	if last := msgs[len(msgs)-1].(map[string]any); last["role"] != "user" {
+		t.Errorf("mid system not converted: %v", last)
+	}
+}
+
+func TestEmptyText(t *testing.T) {
+	s, url := serve(t, "recorded/complete.json")
+	req := ask()
+	req.Messages = []gollmiver.Message{gollmiver.System(""), {Role: gollmiver.RoleUser, Parts: []gollmiver.Part{gollmiver.TextPart{}, gollmiver.TextPart{Text: "hi"}}}}
+	if _, err := provider(t, url).Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if s.body["system"] != nil || len(s.body["messages"].([]any)[0].(map[string]any)["content"].([]any)) != 1 {
+		t.Errorf("body = %v", s.body)
+	}
+	req.Messages = []gollmiver.Message{{Role: gollmiver.RoleUser, Parts: []gollmiver.Part{gollmiver.TextPart{}}}}
+	if _, err := provider(t, url).Complete(context.Background(), req); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("empty message: err = %v", err)
 	}
 }
