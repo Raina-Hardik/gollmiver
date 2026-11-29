@@ -2,7 +2,9 @@
 //
 // Recording runs only when GOLLMIVER_RECORD=1 (see `mise run record`). It
 // saves response bodies, never request or response headers, so API keys
-// never reach a fixture. Tests replay the saved bodies without a network.
+// never reach a fixture. Account identifiers some providers put in bodies
+// (user and organization IDs) are redacted. Tests replay the saved bodies
+// without a network.
 package record
 
 import (
@@ -11,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -68,7 +71,7 @@ func (s *saver) RoundTrip(r *http.Request) (*http.Response, error) {
 	status := resp.StatusCode
 	var buf bytes.Buffer
 	resp.Body = &tee{r: io.TeeReader(resp.Body, &buf), c: resp.Body, done: func() {
-		if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		if err := os.WriteFile(path, Redact(buf.Bytes()), 0o644); err != nil {
 			s.t.Error(err)
 		}
 		statusFile := path + ".status"
@@ -111,4 +114,12 @@ func Status(t *testing.T, path string) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// accountIDs matches JSON string fields that identify the account.
+var accountIDs = regexp.MustCompile(`("(?:user_id|org_id|organization|organization_id|account_id)"\s*:\s*)"[^"]*"`)
+
+// Redact replaces account identifiers in a reply body with "redacted".
+func Redact(b []byte) []byte {
+	return accountIDs.ReplaceAll(b, []byte(`$1"redacted"`))
 }
