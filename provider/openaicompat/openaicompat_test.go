@@ -124,6 +124,7 @@ func TestSetFieldsAreSent(t *testing.T) {
 	req.MaxTokens = new(100)
 	req.Seed = new(int64(42))
 	req.Stop = []string{"END"}
+	req.Tools = []gollmiver.Tool{{Name: "f"}}
 	req.ToolChoice = &gollmiver.ToolChoice{Mode: gollmiver.ToolChoiceTool, Name: "f"}
 	req.ResponseFormat = &gollmiver.ResponseFormat{Schema: map[string]any{"type": "object"}, Strict: true}
 	req.Reasoning = &gollmiver.ReasoningConfig{Effort: "low"}
@@ -604,5 +605,49 @@ func TestDropRejectedParam(t *testing.T) {
 	}
 	if _, sent := s.body(1)["temperature"]; sent || r.Wire.Adjustments[0].Quirk != "drop-rejected-param" {
 		t.Errorf("retry body %v, adjustments %+v", s.body(1), r.Wire.Adjustments)
+	}
+}
+
+func TestToolChoiceWithoutToolsDropped(t *testing.T) {
+	s, ts := newServer(t, reply{fixture: "complete.json"})
+	req := hello()
+	req.ToolChoice = &gollmiver.ToolChoice{Mode: gollmiver.ToolChoiceAuto}
+	if _, err := newProvider(t, ts).Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if _, sent := s.body(0)["tool_choice"]; sent {
+		t.Error("tool_choice sent without tools")
+	}
+}
+
+func TestErrorInsideChoices(t *testing.T) {
+	_, ts := newServer(t, reply{fixture: "choice_error.json"})
+	_, err := newProvider(t, ts).Complete(context.Background(), hello())
+	var e *gollmiver.Error
+	if !errors.As(err, &e) || e.Message != "Upstream provider failed" || e.Class() != gollmiver.ClassUnknown && e.Code != "502" {
+		t.Errorf("err = %v (code %q)", err, e.Code)
+	}
+}
+
+func TestToolCallsWithStopFinish(t *testing.T) {
+	_, ts := newServer(t, reply{fixture: "tools_stop.json"})
+	r, err := newProvider(t, ts).Complete(context.Background(), hello())
+	if err != nil || r.FinishReason != gollmiver.FinishToolCalls || r.RawFinishReason != "stop" {
+		t.Errorf("finish %q raw %q err %v", r.FinishReason, r.RawFinishReason, err)
+	}
+}
+
+func TestThinkTags(t *testing.T) {
+	gollmiver.Register("compat-think-test", func(cfg gollmiver.Config) (gollmiver.Provider, error) {
+		return openaicompat.NewDialect(cfg, openaicompat.Dialect{Driver: "compat-think-test", ThinkTags: true})
+	})
+	_, ts := newServer(t, reply{fixture: "think_tags.json"})
+	r, err := newProvider(t, ts, func(c *gollmiver.Config) { c.Driver = "compat-think-test" }).Complete(context.Background(), hello())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rp, _ := r.Message.Parts[0].(gollmiver.ReasoningPart)
+	if r.Text() != "Hello!" || rp.Text != "User says hi." {
+		t.Errorf("text %q, reasoning %+v", r.Text(), r.Message.Parts)
 	}
 }

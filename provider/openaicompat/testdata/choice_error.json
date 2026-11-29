@@ -1,0 +1,1 @@
+{"id":"gen-1","model":"x/y","choices":[{"index":0,"finish_reason":"error","error":{"code":502,"message":"Upstream provider failed"},"message":{"role":"assistant","content":""}}]}

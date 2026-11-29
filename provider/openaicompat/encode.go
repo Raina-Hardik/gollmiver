@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"maps"
+	"strings"
 
 	"github.com/agnisys/gollmiver"
 )
@@ -35,7 +36,9 @@ func (p *Provider) encode(req gollmiver.Request, stream bool) (map[string]any, e
 		}
 		body["tools"] = tools
 	}
-	if tc := req.ToolChoice; tc != nil {
+	// A tool choice without tools is rejected by OpenAI; with nothing to
+	// choose, it means nothing.
+	if tc := req.ToolChoice; tc != nil && len(req.Tools) > 0 {
 		switch tc.Mode {
 		case gollmiver.ToolChoiceAuto, gollmiver.ToolChoiceNone, gollmiver.ToolChoiceRequired:
 			body["tool_choice"] = string(tc.Mode)
@@ -167,10 +170,25 @@ type chatResponse struct {
 }
 
 type choice struct {
-	Index        int     `json:"index"`
-	Message      wireMsg `json:"message"`
-	Delta        wireMsg `json:"delta"`
-	FinishReason string  `json:"finish_reason"`
+	Index        int       `json:"index"`
+	Message      wireMsg   `json:"message"`
+	Delta        wireMsg   `json:"delta"`
+	FinishReason string    `json:"finish_reason"`
+	Error        *apiError `json:"error"`
+}
+
+// choiceError finds an error reported inside a 200 reply's choices
+// (OpenRouter does this).
+func (r chatResponse) choiceError() *apiError {
+	for _, c := range r.Choices {
+		if c.Error != nil {
+			return c.Error
+		}
+		if c.FinishReason == "error" || c.FinishReason == "abort" {
+			return &apiError{Message: "the provider ended the reply with finish_reason " + c.FinishReason, Type: c.FinishReason}
+		}
+	}
+	return nil
 }
 
 type wireMsg struct {
@@ -231,6 +249,9 @@ func (p *Provider) decode(r chatResponse) (*gollmiver.Response, error) {
 }
 
 func (p *Provider) response(model, text, reasoning string, calls []gollmiver.ToolCall, finish string, u *usage) *gollmiver.Response {
+	if p.dialect.ThinkTags && reasoning == "" {
+		reasoning, text = splitThink(text)
+	}
 	msg := gollmiver.Message{Role: gollmiver.RoleAssistant}
 	if reasoning != "" {
 		msg.Parts = append(msg.Parts, gollmiver.ReasoningPart{Driver: p.dialect.Driver, Text: reasoning})
@@ -241,9 +262,13 @@ func (p *Provider) response(model, text, reasoning string, calls []gollmiver.Too
 	for _, c := range calls {
 		msg.Parts = append(msg.Parts, c)
 	}
+	fr := finishReason(finish)
+	if fr == gollmiver.FinishStop && len(calls) > 0 {
+		fr = gollmiver.FinishToolCalls // some servers say "stop" with tool calls
+	}
 	return &gollmiver.Response{
 		Message:         msg,
-		FinishReason:    finishReason(finish),
+		FinishReason:    fr,
 		RawFinishReason: finish,
 		Usage:           u.toUsage(),
 		Model:           model,
@@ -263,4 +288,17 @@ func finishReason(s string) gollmiver.FinishReason {
 	default:
 		return gollmiver.FinishOther
 	}
+}
+
+// splitThink separates a leading <think>...</think> block from text.
+func splitThink(text string) (reasoning, rest string) {
+	t := strings.TrimLeft(text, " \n")
+	if !strings.HasPrefix(t, "<think>") {
+		return "", text
+	}
+	inner, after, ok := strings.Cut(t[len("<think>"):], "</think>")
+	if !ok {
+		return strings.TrimSpace(inner), ""
+	}
+	return strings.TrimSpace(inner), strings.TrimLeft(after, " \n")
 }

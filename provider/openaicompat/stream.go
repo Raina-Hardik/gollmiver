@@ -48,6 +48,9 @@ func (p *Provider) Stream(ctx context.Context, req gollmiver.Request) gollmiver.
 				yield(gollmiver.Chunk{}, e)
 				return
 			}
+			if ce := ev.choiceError(); ce != nil && ev.Error == nil {
+				ev.Error = ce
+			}
 			if ev.Error != nil {
 				e := p.kit.Fail(wire, resp.StatusCode, fmt.Errorf("stream error"))
 				e.Message, e.Code, e.Body = ev.Error.Message, ev.Error.code(), string(data)

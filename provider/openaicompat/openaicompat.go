@@ -66,6 +66,10 @@ type Dialect struct {
 	// (a map[string]string) adds to or overrides them.
 	Headers map[string]string
 
+	// ThinkTags splits <think>...</think> at the start of a reply out of the
+	// text and into reasoning, for servers that leave it inline.
+	ThinkTags bool
+
 	// NoStreamUsage leaves out stream_options.include_usage, for servers
 	// that reject it.
 	NoStreamUsage bool
@@ -158,6 +162,9 @@ func (p *Provider) Complete(ctx context.Context, req gollmiver.Request) (*gollmi
 	var r chatResponse
 	if err := json.Unmarshal(body, &r); err != nil {
 		return nil, p.kit.FailBody(wire, resp.StatusCode, body, fmt.Errorf("decode reply: %w", err))
+	}
+	if ce := r.choiceError(); ce != nil {
+		r.Error = ce
 	}
 	if r.Error != nil {
 		e := p.kit.FailBody(wire, resp.StatusCode, body, errors.New("reply is an error"))
