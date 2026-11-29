@@ -32,8 +32,8 @@ func Key(t *testing.T, names ...string) string {
 	return ""
 }
 
-// Client returns an HTTP client that saves each response body to path,
-// overwriting it.
+// Client returns an HTTP client that saves response bodies, overwriting
+// what was there: the first to path, later ones to Nth(path, n).
 func Client(t *testing.T, path string) *http.Client {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -45,6 +45,17 @@ func Client(t *testing.T, path string) *http.Client {
 type saver struct {
 	t    *testing.T
 	path string
+	n    int
+}
+
+// Nth names the fixture for the nth response (1-based) of one scenario:
+// path itself for the first, then "name-2.ext" and so on.
+func Nth(path string, n int) string {
+	if n <= 1 {
+		return path
+	}
+	ext := filepath.Ext(path)
+	return strings.TrimSuffix(path, ext) + "-" + strconv.Itoa(n) + ext
 }
 
 func (s *saver) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -52,13 +63,15 @@ func (s *saver) RoundTrip(r *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.n++
+	path := Nth(s.path, s.n)
 	status := resp.StatusCode
 	var buf bytes.Buffer
 	resp.Body = &tee{r: io.TeeReader(resp.Body, &buf), c: resp.Body, done: func() {
-		if err := os.WriteFile(s.path, buf.Bytes(), 0o644); err != nil {
+		if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
 			s.t.Error(err)
 		}
-		statusFile := s.path + ".status"
+		statusFile := path + ".status"
 		if status == http.StatusOK {
 			_ = os.Remove(statusFile)
 		} else if err := os.WriteFile(statusFile, []byte(strconv.Itoa(status)+"\n"), 0o644); err != nil {
