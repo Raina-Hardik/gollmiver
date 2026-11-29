@@ -104,10 +104,10 @@ func wantWeatherCall(t *testing.T, r *gollmiver.Response, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.FinishReason != gollmiver.FinishToolCalls || len(r.Message.ToolCalls) == 0 {
+	if r.FinishReason != gollmiver.FinishToolCalls || len(r.Message.ToolCalls()) == 0 {
 		t.Fatalf("response = %+v", r)
 	}
-	c := r.Message.ToolCalls[0]
+	c := r.Message.ToolCalls()[0]
 	if c.ID == "" || c.Name != "get_weather" || !json.Valid([]byte(c.Arguments)) {
 		t.Errorf("tool call = %+v", c)
 	}

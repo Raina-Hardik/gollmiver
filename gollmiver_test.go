@@ -232,3 +232,19 @@ func TestMessageText(t *testing.T) {
 		t.Errorf("Text() = %q, want text parts only", m.Text())
 	}
 }
+
+func TestToolCallsKeepOrder(t *testing.T) {
+	m := gollmiver.Message{Role: gollmiver.RoleAssistant, Parts: []gollmiver.Part{
+		gollmiver.ReasoningPart{Signature: "s1"},
+		gollmiver.ToolCall{ID: "a", Name: "f"},
+		gollmiver.ReasoningPart{Signature: "s2"},
+		gollmiver.ToolCall{ID: "b", Name: "g"},
+	}}
+	calls := m.ToolCalls()
+	if len(calls) != 2 || calls[0].ID != "a" || calls[1].ID != "b" {
+		t.Errorf("ToolCalls() = %+v", calls)
+	}
+	if _, ok := m.Parts[2].(gollmiver.ReasoningPart); !ok {
+		t.Error("parts lost their interleaved order")
+	}
+}
