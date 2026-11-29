@@ -1,0 +1,161 @@
+package openai_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"testing"
+
+	"github.com/agnisys/gollmiver"
+	"github.com/agnisys/gollmiver/internal/conformance"
+	"github.com/agnisys/gollmiver/internal/record"
+	"github.com/agnisys/gollmiver/provider/openai"
+)
+
+const recordModel = "gpt-5.4-nano"
+
+var suite = conformance.Suite{
+	Dir: "testdata/recorded",
+	Live: func(t *testing.T, client *http.Client) gollmiver.Provider {
+		return newOpenAI(t, gollmiver.Config{Model: recordModel, APIKey: record.Key(t, "OPENAI_API_KEY"), HTTPClient: client})
+	},
+	Offline: func(t *testing.T, baseURL string) gollmiver.Provider {
+		return newOpenAI(t, gollmiver.Config{BaseURL: baseURL, Model: recordModel})
+	},
+}
+
+func TestRecord(t *testing.T)   { suite.Record(t) }
+func TestRecorded(t *testing.T) { suite.Replay(t) }
+
+func newOpenAI(t *testing.T, cfg gollmiver.Config) gollmiver.Provider {
+	t.Helper()
+	p, err := openai.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestRegistered(t *testing.T) {
+	p, err := gollmiver.New(gollmiver.Config{Driver: "openai", Model: "gpt-4.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := p.Capabilities(); !c.Tools || !c.Vision || c.StructuredOutput != gollmiver.StructuredStrict || c.Reasoning {
+		t.Errorf("gpt-4.1 capabilities = %+v", c)
+	}
+}
+
+func TestMatrix(t *testing.T) {
+	strict := []string{"no-temperature", "no-top-p", "no-stop"}
+	hybrid := []string{"sampling-needs-effort-none", "no-stop"}
+	for model, want := range map[string]struct {
+		quirks    []string
+		effort    string
+		reasoning bool
+	}{
+		"gpt-4.1-mini":           {nil, "", false},
+		"gpt-4o":                 {nil, "", false},
+		"o3":                     {strict, "", true},
+		"chat-latest":            {strict, "", true},
+		"gpt-5-nano":             {strict, "", true},
+		"gpt-5.1":                {hybrid, "none", true},
+		"gpt-5.4-mini":           {hybrid, "none", true},
+		"gpt-5.5":                {hybrid, "", true},
+		"gpt-5.6-terra":          {hybrid, "", true},
+		"gpt-6-luna":             {hybrid, "", true},
+		"gpt-6-sol":              {hybrid, "", true},
+		"gpt-6.1-terra":          {hybrid, "", true},
+		"gpt-6-astra":            {strict, "", true},
+		"gpt-6.1-sol":            {strict, "", true},
+		"gpt-6.2-sol":            {strict, "", true},
+		"gpt-6.2-astra":          {strict, "", true},
+		"gpt-6.1-sol-healthcare": {strict, "", true},
+	} {
+		s, err := gollmiver.Spec(openai.Name, model)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(s.Quirks, want.quirks) || s.DefaultEffort != want.effort || s.Reasoning != want.reasoning {
+			t.Errorf("%s: quirks %v, effort %q, reasoning %v; want %v, %q, %v",
+				model, s.Quirks, s.DefaultEffort, s.Reasoning, want.quirks, want.effort, want.reasoning)
+		}
+	}
+}
+
+// capture serves a canned reply and keeps the last request body.
+func capture(t *testing.T) (*map[string]any, string) {
+	t.Helper()
+	reply, err := os.ReadFile("testdata/recorded/complete.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body map[string]any
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body = nil
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		_, _ = w.Write(reply)
+	}))
+	t.Cleanup(ts.Close)
+	return &body, ts.URL
+}
+
+func TestSendsMaxCompletionTokens(t *testing.T) {
+	body, url := capture(t)
+	p := newOpenAI(t, gollmiver.Config{BaseURL: url, Model: "gpt-4.1"})
+	req := gollmiver.Request{Messages: []gollmiver.Message{gollmiver.User("hi")}, MaxTokens: new(50)}
+	if _, err := p.Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if (*body)["max_completion_tokens"] != 50.0 || (*body)["max_tokens"] != nil {
+		t.Errorf("body = %v", *body)
+	}
+}
+
+func TestSamplingRules(t *testing.T) {
+	quiet := slog.New(slog.DiscardHandler)
+	for _, tc := range []struct {
+		name     string
+		model    string
+		effort   string
+		fallback bool
+		wantErr  bool
+		wantTemp bool
+	}{
+		{"classic keeps temperature", "gpt-4.1", "", false, false, true},
+		{"5.4 defaults to effort none", "gpt-5.4-mini", "", false, false, true},
+		{"5.4 with effort low refuses", "gpt-5.4-mini", "low", false, true, false},
+		{"5.4 with effort low falls back", "gpt-5.4-mini", "low", true, false, false},
+		{"5.5 needs explicit none", "gpt-5.5", "", false, true, false},
+		{"5.5 with none keeps it", "gpt-5.5", "none", false, false, true},
+		{"strict model refuses", "gpt-6.2-sol", "none", false, true, false},
+		{"strict model falls back", "gpt-6.2-sol", "", true, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body, url := capture(t)
+			p := newOpenAI(t, gollmiver.Config{BaseURL: url, Model: tc.model, Fallback: tc.fallback, Logger: quiet})
+			req := gollmiver.Request{Messages: []gollmiver.Message{gollmiver.User("hi")}, Temperature: new(0.3)}
+			if tc.effort != "" {
+				req.Reasoning = &gollmiver.ReasoningConfig{Effort: tc.effort}
+			}
+			_, err := p.Complete(context.Background(), req)
+			if tc.wantErr {
+				if !errors.Is(err, gollmiver.ErrUnsupported) || *body != nil {
+					t.Errorf("err = %v, body = %v; want ErrUnsupported before sending", err, *body)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, sent := (*body)["temperature"]; sent != tc.wantTemp {
+				t.Errorf("temperature sent = %v, want %v", sent, tc.wantTemp)
+			}
+		})
+	}
+}
