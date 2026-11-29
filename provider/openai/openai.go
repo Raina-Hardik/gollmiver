@@ -37,6 +37,12 @@ func init() {
 	gollmiver.RegisterImageGenerator(Name, func(cfg gollmiver.Config) (gollmiver.ImageGenerator, error) {
 		return openaicompat.NewImageGenerator(cfg, Dialect)
 	})
+	gollmiver.RegisterSpeaker(Name, func(cfg gollmiver.Config) (gollmiver.Speaker, error) {
+		return openaicompat.NewAudio(cfg, Dialect)
+	})
+	gollmiver.RegisterTranscriber(Name, func(cfg gollmiver.Config) (gollmiver.Transcriber, error) {
+		return openaicompat.NewAudio(cfg, Dialect)
+	})
 }
 
 // Dialect is OpenAI's dialect of the compatible API.

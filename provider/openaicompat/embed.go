@@ -21,6 +21,12 @@ func init() {
 	gollmiver.RegisterImageGenerator(Name, func(cfg gollmiver.Config) (gollmiver.ImageGenerator, error) {
 		return NewImageGenerator(cfg, Dialect{Driver: Name})
 	})
+	gollmiver.RegisterSpeaker(Name, func(cfg gollmiver.Config) (gollmiver.Speaker, error) {
+		return NewAudio(cfg, Dialect{Driver: Name})
+	})
+	gollmiver.RegisterTranscriber(Name, func(cfg gollmiver.Config) (gollmiver.Transcriber, error) {
+		return NewAudio(cfg, Dialect{Driver: Name})
+	})
 }
 
 // Embedder calls an OpenAI-compatible /embeddings endpoint.

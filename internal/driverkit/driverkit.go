@@ -104,12 +104,27 @@ func (k *Kit) Send(ctx context.Context, req gollmiver.Request, stream bool) (*ht
 	}
 }
 
-// SendBody posts body as is, without spec, quirks or fallback, for
-// endpoints other than chat (e.g. embeddings). The caller must close a
-// successful response.
+// SendBody posts body as JSON, without spec, quirks or fallback, for
+// endpoints other than chat. The caller must close a successful response.
 func (k *Kit) SendBody(ctx context.Context, body map[string]any) (*http.Response, *gollmiver.Wire, error) {
-	wire := &gollmiver.Wire{Sent: k.sent(body)}
-	resp, err := k.post(ctx, body, false)
+	return k.SendRaw(ctx, k.sent(body), func(ctx context.Context) (*http.Request, error) {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		return k.NewRequest(ctx, data, false)
+	})
+}
+
+// SendRaw sends the request build makes, e.g. a multipart upload. sent is
+// what to report in Wire.Sent. The caller must close a successful response.
+func (k *Kit) SendRaw(ctx context.Context, sent map[string]any, build func(context.Context) (*http.Request, error)) (*http.Response, *gollmiver.Wire, error) {
+	wire := &gollmiver.Wire{Sent: sent}
+	hr, err := build(ctx)
+	var resp *http.Response
+	if err == nil {
+		resp, err = k.client().Do(hr)
+	}
 	if err != nil {
 		wire.Attempts = append(wire.Attempts, gollmiver.Attempt{Err: err.Error()})
 		e := k.Fail(wire, 0, err)
@@ -123,6 +138,13 @@ func (k *Kit) SendBody(ctx context.Context, body map[string]any) (*http.Response
 	return resp, wire, nil
 }
 
+func (k *Kit) client() *http.Client {
+	if k.Config.HTTPClient != nil {
+		return k.Config.HTTPClient
+	}
+	return http.DefaultClient
+}
+
 func (k *Kit) post(ctx context.Context, body map[string]any, stream bool) (*http.Response, error) {
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -132,11 +154,7 @@ func (k *Kit) post(ctx context.Context, body map[string]any, stream bool) (*http
 	if err != nil {
 		return nil, err
 	}
-	hc := k.Config.HTTPClient
-	if hc == nil {
-		hc = http.DefaultClient
-	}
-	return hc.Do(hr)
+	return k.client().Do(hr)
 }
 
 // NewJSONRequest is a POST of a JSON body, the usual NewRequest.
