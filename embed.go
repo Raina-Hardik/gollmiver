@@ -1,11 +1,6 @@
 package gollmiver
 
-import (
-	"context"
-	"fmt"
-	"log/slog"
-	"net/http"
-)
+import "context"
 
 // Embedder turns text into vectors. Drivers implement it; get one with
 // NewEmbedder or a driver's own constructor.
@@ -58,21 +53,9 @@ func RegisterEmbedder(name string, f EmbedderFactory) {
 
 // NewEmbedder builds an Embedder with the driver named in cfg.Driver.
 func NewEmbedder(cfg Config) (Embedder, error) {
-	if cfg.Driver == "" {
-		return nil, fmt.Errorf("gollmiver: Config.Driver is required")
-	}
-	f, ok := embedders.get(cfg.Driver)
-	if !ok {
-		return nil, fmt.Errorf("%w %q for embeddings (forgot to import it, or it has none?)", ErrUnknownDriver, cfg.Driver)
-	}
-	if cfg.Name == "" {
-		cfg.Name = cfg.Driver
-	}
-	if cfg.HTTPClient == nil {
-		cfg.HTTPClient = http.DefaultClient
-	}
-	if cfg.Logger == nil {
-		cfg.Logger = slog.Default()
+	f, err := lookup(embedders, &cfg, "embeddings")
+	if err != nil {
+		return nil, err
 	}
 	return f(cfg)
 }

@@ -18,6 +18,9 @@ func init() {
 	gollmiver.RegisterEmbedder(Name, func(cfg gollmiver.Config) (gollmiver.Embedder, error) {
 		return NewEmbedder(cfg, Dialect{Driver: Name})
 	})
+	gollmiver.RegisterImageGenerator(Name, func(cfg gollmiver.Config) (gollmiver.ImageGenerator, error) {
+		return NewImageGenerator(cfg, Dialect{Driver: Name})
+	})
 }
 
 // Embedder calls an OpenAI-compatible /embeddings endpoint.
