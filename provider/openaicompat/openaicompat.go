@@ -148,7 +148,10 @@ func (p *Provider) send(ctx context.Context, req gollmiver.Request, stream bool)
 	if err != nil {
 		return nil, wire, p.fail(wire, 0, err)
 	}
-	wire.Adjustments = gollmiver.ApplyQuirks(&req, spec, p.cfg.Fallback, p.cfg.Logger)
+	wire.Adjustments, err = gollmiver.ApplyQuirks(&req, spec, p.cfg.Fallback, p.cfg.Logger)
+	if err != nil {
+		return nil, wire, p.fail(wire, 0, err)
+	}
 
 	recovered := false
 	for {
