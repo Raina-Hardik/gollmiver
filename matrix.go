@@ -26,6 +26,14 @@ type ModelSpec struct {
 	// request sets none, if known.
 	DefaultEffort string
 
+	// ReasoningEfforts lists the reasoning efforts the model accepts. Empty
+	// means unknown, and any effort is sent.
+	ReasoningEfforts []string
+
+	// FixedTemperature is the only temperature the model accepts, if any.
+	// Quirks that drop temperature let this exact value through.
+	FixedTemperature *float64
+
 	// ReasoningStyle says how a driver expresses reasoning effort when a
 	// provider has more than one way: "level" (named levels) or "budget"
 	// (a token budget). Empty means the driver's default.
@@ -70,6 +78,8 @@ type specEntry struct {
 	MaxOutputTokens  *int              `toml:"max_output_tokens"`
 	DefaultEffort    *string           `toml:"default_effort"`
 	ReasoningStyle   *string           `toml:"reasoning_style"`
+	ReasoningEfforts *[]string         `toml:"reasoning_efforts"`
+	FixedTemperature *float64          `toml:"fixed_temperature"`
 	Quirks           *[]string         `toml:"quirks"`
 }
 
@@ -160,6 +170,12 @@ func (e specEntry) applyTo(s *ModelSpec) {
 	set(&s.MaxOutputTokens, e.MaxOutputTokens)
 	set(&s.DefaultEffort, e.DefaultEffort)
 	set(&s.ReasoningStyle, e.ReasoningStyle)
+	if e.ReasoningEfforts != nil {
+		s.ReasoningEfforts = slices.Clone(*e.ReasoningEfforts)
+	}
+	if e.FixedTemperature != nil {
+		s.FixedTemperature = new(*e.FixedTemperature)
+	}
 	if e.MaxTemperature != nil {
 		s.MaxTemperature = new(*e.MaxTemperature)
 	}

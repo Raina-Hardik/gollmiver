@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 )
 
 // Quirk is a named rule that adapts requests to a provider's habits, e.g.
@@ -125,4 +126,23 @@ func warn(log *slog.Logger, adj []Adjustment) {
 			slog.String("reason", a.Reason),
 		)
 	}
+}
+
+// CheckEffort enforces spec.ReasoningEfforts. An effort the model does not
+// accept fails with ErrUnsupported, or, with fallback on, is dropped with a
+// warning so the provider's default applies. Drivers call it after
+// ApplyQuirks.
+func CheckEffort(req *Request, spec ModelSpec, fallback bool, log *slog.Logger) ([]Adjustment, error) {
+	r := req.Reasoning
+	if r == nil || r.Effort == "" || len(spec.ReasoningEfforts) == 0 || slices.Contains(spec.ReasoningEfforts, r.Effort) {
+		return nil, nil
+	}
+	adj := Adjustment{Quirk: "reasoning-efforts", Param: "reasoning_effort", From: r.Effort,
+		Reason: fmt.Sprintf("the model accepts %v", spec.ReasoningEfforts)}
+	if !fallback {
+		return nil, refuse(adj.Quirk, adj)
+	}
+	req.Reasoning = &ReasoningConfig{BudgetTokens: r.BudgetTokens}
+	warn(log, []Adjustment{adj})
+	return []Adjustment{adj}, nil
 }

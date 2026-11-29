@@ -13,7 +13,7 @@ func init() {
 	gollmiver.RegisterQuirk(gollmiver.Quirk{
 		Name:     "no-temperature",
 		Fallback: true,
-		Before:   drop("temperature", func(r *gollmiver.Request) **float64 { return &r.Temperature }),
+		Before:   noTemperature,
 	})
 	gollmiver.RegisterQuirk(gollmiver.Quirk{
 		Name:     "no-top-p",
@@ -121,7 +121,7 @@ func samplingNeedsEffortNone(req *gollmiver.Request, spec gollmiver.ModelSpec) [
 	}
 	reason := "the model accepts it only with reasoning effort none"
 	var adj []gollmiver.Adjustment
-	if req.Temperature != nil {
+	if req.Temperature != nil && !isFixed(req.Temperature, spec) {
 		adj = append(adj, gollmiver.Adjustment{Param: "temperature", From: *req.Temperature, Reason: reason})
 		req.Temperature = nil
 	}
@@ -187,4 +187,19 @@ func dropRejectedParam(req *gollmiver.Request, _ gollmiver.ModelSpec, rejected *
 		return nil
 	}
 	return []gollmiver.Adjustment{{Param: param, From: from, Reason: reason}}
+}
+
+// noTemperature drops temperature, except the model's FixedTemperature,
+// which passes as is.
+func noTemperature(req *gollmiver.Request, spec gollmiver.ModelSpec) []gollmiver.Adjustment {
+	if req.Temperature == nil || isFixed(req.Temperature, spec) {
+		return nil
+	}
+	from := *req.Temperature
+	req.Temperature = nil
+	return []gollmiver.Adjustment{{Param: "temperature", From: from, Reason: "the model rejects temperature"}}
+}
+
+func isFixed(t *float64, spec gollmiver.ModelSpec) bool {
+	return spec.FixedTemperature != nil && *t == *spec.FixedTemperature
 }

@@ -209,3 +209,31 @@ func TestRegisterQuirkPanics(t *testing.T) {
 	}()
 	gollmiver.RegisterQuirk(gollmiver.Quirk{Name: "empty"})
 }
+
+func TestCheckEffort(t *testing.T) {
+	s := gollmiver.ModelSpec{ReasoningEfforts: []string{"low", "high"}}
+	req := gollmiver.Request{Reasoning: &gollmiver.ReasoningConfig{Effort: "medium"}}
+	if _, err := gollmiver.CheckEffort(&req, s, false, nil); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("err = %v", err)
+	}
+	adj, err := gollmiver.CheckEffort(&req, s, true, discard)
+	if err != nil || len(adj) != 1 || req.Reasoning.Effort != "" {
+		t.Errorf("fallback: adj %+v err %v reasoning %+v", adj, err, req.Reasoning)
+	}
+	ok := gollmiver.Request{Reasoning: &gollmiver.ReasoningConfig{Effort: "high"}}
+	if adj, err := gollmiver.CheckEffort(&ok, s, false, nil); err != nil || adj != nil {
+		t.Errorf("allowed effort: %v %v", adj, err)
+	}
+}
+
+func TestFixedTemperaturePasses(t *testing.T) {
+	s := gollmiver.ModelSpec{Quirks: []string{"no-temperature"}, FixedTemperature: new(1.0)}
+	req := gollmiver.Request{Temperature: new(1.0)}
+	if adj, err := gollmiver.ApplyQuirks(&req, s, false, nil); err != nil || len(adj) != 0 || req.Temperature == nil {
+		t.Errorf("temperature 1 should pass: %v %v", adj, err)
+	}
+	req.Temperature = new(0.5)
+	if _, err := gollmiver.ApplyQuirks(&req, s, false, nil); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("temperature 0.5 should be refused: %v", err)
+	}
+}
