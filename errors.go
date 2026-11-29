@@ -26,7 +26,9 @@ var (
 )
 
 // Error is a failed call. Every error a Provider returns or yields is an
-// *Error, so the Wire report is always available:
+// *Error, so the Wire report is always available. The exceptions are
+// ErrStreamConsumed and ErrIncompleteStream from Once and Collect, which
+// arise after the call itself.
 //
 //	var e *gollmiver.Error
 //	if errors.As(err, &e) { log(e.Wire) }
