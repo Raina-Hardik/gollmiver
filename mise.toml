@@ -4,20 +4,20 @@ golangci-lint = "2.15"
 
 [tasks.workspace]
 description = "Create go.work for the core and CLI modules"
-run = "test -f go.work || go work init . ./cmd/gollmiver"
+run = "test -f go.work || go work init . ./cmd/gollmiver ./otel"
 
 [tasks.fmt]
 description = "Check formatting"
 run = 'test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }'
 
 [tasks.vet]
-run = "go vet ./... ./cmd/gollmiver/..."
+run = "go vet ./... ./cmd/gollmiver/... ./otel/..."
 
 [tasks.test]
-run = "go test -race ./... ./cmd/gollmiver/..."
+run = "go test -race ./... ./cmd/gollmiver/... ./otel/..."
 
 [tasks.lint]
-run = "golangci-lint run ./... ./cmd/gollmiver/..."
+run = "golangci-lint run ./... ./cmd/gollmiver/... ./otel/..."
 
 [tasks.check]
 description = "Run everything CI runs"
