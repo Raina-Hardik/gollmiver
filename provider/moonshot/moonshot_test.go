@@ -113,3 +113,17 @@ func TestReasoningPlaceholder(t *testing.T) {
 		t.Error("the caller's messages were modified")
 	}
 }
+
+func TestMoonshotV1(t *testing.T) {
+	s, _ := gollmiver.Spec(moonshot.Name, "moonshot-v1-32k")
+	if s.Reasoning || s.Vision || s.MaxOutputTokens != 32768 || s.MaxTemperature == nil {
+		t.Errorf("spec = %+v", s)
+	}
+	req := gollmiver.Request{Temperature: new(1.4)}
+	if _, err := gollmiver.ApplyQuirks(&req, s, true, slog.New(slog.DiscardHandler)); err != nil || *req.Temperature != 1.0 {
+		t.Errorf("temperature = %v, err = %v", *req.Temperature, err)
+	}
+	if k, _ := gollmiver.Spec(moonshot.Name, "kimi-k2.6"); !k.Vision || k.MaxOutputTokens != 262144 {
+		t.Errorf("kimi-k2.6 = %+v", k)
+	}
+}

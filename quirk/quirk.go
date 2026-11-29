@@ -45,6 +45,11 @@ func init() {
 		Recover: dropRejectedParam,
 	})
 	gollmiver.RegisterQuirk(gollmiver.Quirk{
+		Name:     "no-tool-choice",
+		Fallback: true,
+		Before:   noToolChoice,
+	})
+	gollmiver.RegisterQuirk(gollmiver.Quirk{
 		Name:     "clamp-temperature",
 		Fallback: true,
 		Before:   clampTemperature,
@@ -202,4 +207,14 @@ func noTemperature(req *gollmiver.Request, spec gollmiver.ModelSpec) []gollmiver
 
 func isFixed(t *float64, spec gollmiver.ModelSpec) bool {
 	return spec.FixedTemperature != nil && *t == *spec.FixedTemperature
+}
+
+// noToolChoice drops tool_choice, for servers that mishandle it.
+func noToolChoice(req *gollmiver.Request, _ gollmiver.ModelSpec) []gollmiver.Adjustment {
+	if req.ToolChoice == nil {
+		return nil
+	}
+	from := string(req.ToolChoice.Mode)
+	req.ToolChoice = nil
+	return []gollmiver.Adjustment{{Param: "tool_choice", From: from, Reason: "the server mishandles tool_choice"}}
 }

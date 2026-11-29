@@ -2,6 +2,7 @@ package ollama_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/agnisys/gollmiver"
@@ -29,5 +30,15 @@ func TestDefaultEndpoint(t *testing.T) {
 	}
 	if r.Text() == "" {
 		t.Error("no reply text")
+	}
+}
+
+func TestToolChoiceRefused(t *testing.T) {
+	c := conformance.NewCapture(t, "../openaicompat/testdata/complete.json")
+	p, _ := gollmiver.New(gollmiver.Config{Driver: "ollama", Model: "m", HTTPClient: c.Client()})
+	req := gollmiver.Request{Messages: []gollmiver.Message{gollmiver.User("hi")}, Tools: []gollmiver.Tool{{Name: "f"}},
+		ToolChoice: &gollmiver.ToolChoice{Mode: gollmiver.ToolChoiceRequired}}
+	if _, err := p.Complete(context.Background(), req); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("err = %v", err)
 	}
 }

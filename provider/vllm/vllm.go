@@ -33,7 +33,7 @@ func init() {
 }
 
 // Dialect is vLLM's dialect of the compatible API.
-var Dialect = openaicompat.Dialect{Driver: Name, BaseURL: BaseURL}
+var Dialect = openaicompat.Dialect{Driver: Name, BaseURL: BaseURL, ThinkTags: true}
 
 // New returns a vLLM provider.
 func New(cfg gollmiver.Config) (*openaicompat.Provider, error) {
