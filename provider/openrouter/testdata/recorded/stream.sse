@@ -1,0 +1,28 @@
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":"Hi","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":" there","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":"!","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":" 😊","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":" How","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":" can","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":" I","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":" help","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":" you","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":" today","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":"?","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","choices":[{"index":0,"delta":{"content":"","role":"assistant"},"finish_reason":"stop","native_finish_reason":"completed"}]}
+
+data: {"id":"gen-1795983749-pYM3t1TXSTz2TzVZCgzc","object":"chat.completion.chunk","created":1795983749,"model":"openai/gpt-5.4-nano","provider":"OpenAI","service_tier":"default","choices":[{"index":0,"delta":{"content":"","role":"assistant"},"finish_reason":"stop","native_finish_reason":"completed"}],"usage":{"prompt_tokens":13,"completion_tokens":15,"total_tokens":28,"cost":0.00002135,"is_byok":false,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":0,"audio_tokens":0,"video_tokens":0},"cost_details":{"upstream_inference_cost":0.00002135,"upstream_inference_prompt_cost":0.0000026,"upstream_inference_completions_cost":0.00001875},"completion_tokens_details":{"reasoning_tokens":0,"image_tokens":0,"audio_tokens":0}}}
+
+data: [DONE]
+

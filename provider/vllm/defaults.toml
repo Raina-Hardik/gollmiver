@@ -1,0 +1,7 @@
+# vLLM enforces JSON schemas with guided decoding. Tool calling needs the
+# server started with a tool parser, so it is not declared here.
+[vllm."*"]
+streaming = true
+seed = true
+structured_output = "strict"
+quirks = ["drop-rejected-param"]

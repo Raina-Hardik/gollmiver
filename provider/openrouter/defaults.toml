@@ -1,0 +1,12 @@
+# OpenRouter fronts many providers; capabilities depend on the model (see
+# supported_parameters in its /models listing). These hold for most.
+[openrouter."*"]
+streaming = true
+tools = true
+structured_output = "schema"
+quirks = ["drop-rejected-param"]
+
+[openrouter."openai/*"]
+vision = true
+seed = true
+structured_output = "strict"
