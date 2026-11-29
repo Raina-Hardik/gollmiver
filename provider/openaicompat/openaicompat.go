@@ -57,6 +57,10 @@ type Dialect struct {
 	// messages, for providers that require it.
 	SendReasoning bool
 
+	// MaxTokensField is the body field for Request.MaxTokens. It defaults
+	// to "max_tokens".
+	MaxTokensField string
+
 	// NoStreamUsage leaves out stream_options.include_usage, for servers
 	// that reject it.
 	NoStreamUsage bool

@@ -52,7 +52,7 @@ func (p *Provider) encode(req gollmiver.Request, stream bool) (map[string]any, e
 		body["top_p"] = *req.TopP
 	}
 	if req.MaxTokens != nil {
-		body["max_tokens"] = *req.MaxTokens
+		body[cmpOr(p.dialect.MaxTokensField, "max_tokens")] = *req.MaxTokens
 	}
 	if req.Seed != nil {
 		body["seed"] = *req.Seed
