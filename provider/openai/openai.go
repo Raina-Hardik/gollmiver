@@ -37,6 +37,9 @@ func init() {
 	gollmiver.RegisterImageGenerator(Name, func(cfg gollmiver.Config) (gollmiver.ImageGenerator, error) {
 		return openaicompat.NewImageGenerator(cfg, Dialect)
 	})
+	gollmiver.RegisterDecider(Name, func(cfg gollmiver.Config) (gollmiver.Decider, error) {
+		return NewDecider(cfg)
+	})
 	gollmiver.RegisterSpeaker(Name, func(cfg gollmiver.Config) (gollmiver.Speaker, error) {
 		return openaicompat.NewAudio(cfg, Dialect)
 	})
