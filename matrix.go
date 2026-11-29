@@ -22,6 +22,10 @@ type ModelSpec struct {
 	// unknown.
 	MaxOutputTokens int
 
+	// DefaultEffort is the reasoning effort the provider uses when the
+	// request sets none, if known.
+	DefaultEffort string
+
 	// Quirks names the quirks applied to this model's requests, in order.
 	Quirks []string
 }
@@ -59,6 +63,7 @@ type specEntry struct {
 	StructuredOutput *StructuredOutput `toml:"structured_output"`
 	MaxTemperature   *float64          `toml:"max_temperature"`
 	MaxOutputTokens  *int              `toml:"max_output_tokens"`
+	DefaultEffort    *string           `toml:"default_effort"`
 	Quirks           *[]string         `toml:"quirks"`
 }
 
@@ -147,6 +152,7 @@ func (e specEntry) applyTo(s *ModelSpec) {
 	set(&s.Reasoning, e.Reasoning)
 	set(&s.StructuredOutput, e.StructuredOutput)
 	set(&s.MaxOutputTokens, e.MaxOutputTokens)
+	set(&s.DefaultEffort, e.DefaultEffort)
 	if e.MaxTemperature != nil {
 		s.MaxTemperature = new(*e.MaxTemperature)
 	}
