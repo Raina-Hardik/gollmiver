@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -61,6 +62,10 @@ type Dialect struct {
 	// to "max_tokens".
 	MaxTokensField string
 
+	// Headers are sent on every request. Config.Options["headers"]
+	// (a map[string]string) adds to or overrides them.
+	Headers map[string]string
+
 	// NoStreamUsage leaves out stream_options.include_usage, for servers
 	// that reject it.
 	NoStreamUsage bool
@@ -90,6 +95,13 @@ func NewDialect(cfg gollmiver.Config, d Dialect) (*Provider, error) {
 	if _, err := gollmiver.Spec(d.Driver, cfg.Model, cfg.Matrix); err != nil {
 		return nil, err
 	}
+	headers := maps.Clone(d.Headers)
+	if extra, ok := cfg.Options["headers"].(map[string]string); ok {
+		if headers == nil {
+			headers = map[string]string{}
+		}
+		maps.Copy(headers, extra)
+	}
 	p := &Provider{cfg: cfg, dialect: d}
 	p.kit = &driverkit.Kit{
 		Driver: d.Driver,
@@ -100,10 +112,16 @@ func NewDialect(cfg gollmiver.Config, d Dialect) (*Provider, error) {
 		},
 		NewRequest: func(ctx context.Context, body []byte, stream bool) (*http.Request, error) {
 			hr, err := driverkit.NewJSONRequest(ctx, base+"/chat/completions", body, stream)
-			if err == nil && cfg.APIKey != "" {
+			if err != nil {
+				return nil, err
+			}
+			for k, v := range headers {
+				hr.Header.Set(k, v)
+			}
+			if cfg.APIKey != "" {
 				hr.Header.Set("Authorization", "Bearer "+cfg.APIKey)
 			}
-			return hr, err
+			return hr, nil
 		},
 		ParseError: func(body []byte) (string, string) {
 			var eb errorBody

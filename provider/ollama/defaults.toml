@@ -1,0 +1,7 @@
+# Ollama serves many models; these are the API's common capabilities.
+# Vision and tools depend on the model: declare them in your own matrix.
+[ollama."*"]
+streaming = true
+seed = true
+structured_output = "schema"
+quirks = ["drop-rejected-param"]
