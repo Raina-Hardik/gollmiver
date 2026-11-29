@@ -40,6 +40,12 @@ type Provider interface {
 
 All types are ours. No vendor SDK type appears in the public API.
 
+A message is a list of parts: text, images, reasoning and tool calls, in
+the order the provider returned them. Some providers reject a history whose
+order or signatures changed, so a reply can be appended to the next request
+as is. Opaque provider data (reasoning signatures, Gemini's signatures on
+tool calls) rides along on the parts.
+
 ## Registry
 
 Drivers register themselves by name, like `database/sql`:
@@ -71,10 +77,17 @@ warning. There are no per-provider exceptions.
   and quirks read limits from it.
 
 ```toml
-[moonshot."kimi-*"]
-max_temperature = 0.6
-quirks = ["clamp-temperature"]
+[openai."gpt-6*"]
+reasoning = true
+fixed_temperature = 1.0            # the one temperature it accepts
+reasoning_efforts = ["low", "medium", "high", "xhigh", "max"]
+quirks = ["no-temperature", "no-top-p", "no-stop"]
 ```
+
+Besides capabilities, the matrix holds limits and behaviour: maximum
+output tokens and temperature, a fixed temperature, the accepted reasoning
+efforts and default effort, and the model's reasoning style (named levels
+or a token budget).
 
 A quirk can:
 
@@ -100,9 +113,13 @@ Callers never have to guess what reached the provider.
 
 ## Config and keys
 
-Precedence: explicit value, then environment (e.g. `OPENAI_API_KEY`), then
-`$XDG_CONFIG_HOME/gollmiver/config.toml`, then built-in defaults. Keys are
-case-sensitive, because model IDs are.
+The `config` package reads named providers from
+`$XDG_CONFIG_HOME/gollmiver/config.toml`, and model overrides from a
+`matrix.toml` beside it. Keys are case-sensitive, because model IDs are.
+
+API keys never live in the file. A key comes from an explicit value, or
+else the first environment variable set among the provider's `api_key_env`,
+`<NAME>_API_KEY` and `<DRIVER>_API_KEY`.
 
 ## Middleware
 
