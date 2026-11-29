@@ -160,3 +160,50 @@ func TestSamplingRules(t *testing.T) {
 		})
 	}
 }
+
+func TestMatrixLimits(t *testing.T) {
+	for model, want := range map[string]struct {
+		maxOut  int
+		efforts []string
+		vision  bool
+		so      gollmiver.StructuredOutput
+	}{
+		"gpt-4":             {4096, nil, false, gollmiver.StructuredNone},
+		"gpt-3.5-turbo":     {4096, nil, false, gollmiver.StructuredJSON},
+		"gpt-4o-mini":       {16384, nil, true, gollmiver.StructuredStrict},
+		"gpt-4.1":           {32768, nil, true, gollmiver.StructuredStrict},
+		"gpt-5-nano":        {128000, []string{"minimal", "low", "medium", "high"}, true, gollmiver.StructuredStrict},
+		"gpt-5-chat-latest": {16384, []string{}, true, gollmiver.StructuredStrict},
+		"gpt-5.4-mini":      {128000, []string{"none", "low", "medium", "high", "xhigh"}, true, gollmiver.StructuredStrict},
+		"gpt-6.2-sol":       {128000, []string{"low", "medium", "high", "xhigh", "max"}, true, gollmiver.StructuredStrict},
+		"o3-mini":           {100000, nil, false, gollmiver.StructuredStrict},
+		"chat-latest":       {0, []string{"medium"}, true, gollmiver.StructuredStrict},
+	} {
+		s, err := gollmiver.Spec(openai.Name, model)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.MaxOutputTokens != want.maxOut || !slices.Equal(s.ReasoningEfforts, want.efforts) || s.Vision != want.vision || s.StructuredOutput != want.so {
+			t.Errorf("%s: max %d efforts %v vision %v so %q", model, s.MaxOutputTokens, s.ReasoningEfforts, s.Vision, s.StructuredOutput)
+		}
+	}
+	if s, _ := gollmiver.Spec(openai.Name, "gpt-5-chat-latest"); s.Reasoning {
+		t.Error("gpt-5-chat is not a reasoning model")
+	}
+}
+
+func TestTemperatureOneOnReasoningModels(t *testing.T) {
+	body, url := capture(t)
+	p := newOpenAI(t, gollmiver.Config{BaseURL: url, Model: "gpt-6.2-sol"})
+	req := gollmiver.Request{Messages: []gollmiver.Message{gollmiver.User("hi")}, Temperature: new(1.0)}
+	if _, err := p.Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if (*body)["temperature"] != 1.0 {
+		t.Errorf("temperature 1 should be sent: %v", *body)
+	}
+	req.Reasoning = &gollmiver.ReasoningConfig{Effort: "minimal"}
+	if _, err := p.Complete(context.Background(), req); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("effort minimal on gpt-6: err = %v", err)
+	}
+}
