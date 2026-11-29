@@ -120,6 +120,11 @@ func (p *Provider) Complete(ctx context.Context, req gollmiver.Request) (*gollmi
 		e.Body = truncate(body)
 		return nil, e
 	}
+	if r.Error != nil {
+		e := p.fail(wire, resp.StatusCode, errors.New("reply is an error"))
+		e.Message, e.Code, e.Body = r.Error.Message, r.Error.code(), truncate(body)
+		return nil, e
+	}
 	out, err := p.decode(r)
 	if err != nil {
 		e := p.fail(wire, resp.StatusCode, err)

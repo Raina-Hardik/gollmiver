@@ -1,10 +1,12 @@
 package openaicompat_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -375,6 +377,36 @@ func TestFallbackRecovers(t *testing.T) {
 	}
 	if len(r.Wire.Attempts) != 2 || r.Wire.Attempts[0].StatusCode != 400 || len(r.Wire.Adjustments) != 1 {
 		t.Errorf("wire = %+v", r.Wire)
+	}
+}
+
+func TestErrorInOKReply(t *testing.T) {
+	_, ts := newServer(t, reply{fixture: "error_429.json"}) // a 200 whose body is an error
+	_, err := newProvider(t, ts).Complete(context.Background(), hello())
+	var e *gollmiver.Error
+	if !errors.As(err, &e) || e.Message != "Rate limit reached" || e.Code != "rate_limit_exceeded" {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestFallbackWarnsWithDirectConstructor(t *testing.T) {
+	m, _ := gollmiver.ParseMatrix([]byte(`[openai-compatible."*"]` + "\nquirks = [\"test-drop-temperature-on-400\"]"))
+	_, ts := newServer(t, reply{status: 400, fixture: "error_429.json"}, reply{fixture: "complete.json"})
+	var buf bytes.Buffer
+	p, err := openaicompat.New(gollmiver.Config{
+		BaseURL: ts.URL + "/v1", Model: "test-model", Matrix: m, Fallback: true,
+		Logger: slog.New(slog.NewTextHandler(&buf, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := hello()
+	req.Temperature = new(1.5)
+	if _, err := p.Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "level=WARN") || !strings.Contains(buf.String(), "test-drop-temperature-on-400") {
+		t.Errorf("no warning logged: %q", buf.String())
 	}
 }
 

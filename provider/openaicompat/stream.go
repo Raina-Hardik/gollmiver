@@ -102,8 +102,9 @@ func mergeCall(calls []gollmiver.ToolCall, tc wireCall) []gollmiver.ToolCall {
 		calls = slices.Grow(calls, tc.Index+1-len(calls))[:tc.Index+1]
 	}
 	c := &calls[tc.Index]
+	// Some servers repeat the ID and name in every fragment; keep the first.
 	c.ID = cmpOr(c.ID, tc.ID)
-	c.Name += tc.Function.Name
+	c.Name = cmpOr(c.Name, tc.Function.Name)
 	c.Arguments += tc.Function.Arguments
 	return calls
 }
