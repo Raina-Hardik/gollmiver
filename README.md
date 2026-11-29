@@ -41,19 +41,27 @@ fmt.Println(r.Text())
 `p.Stream` returns an iterator of chunks. Unset fields are never sent, and
 `r.Wire` reports exactly what was.
 
-| Driver | Package |
-|---|---|
-| OpenAI-compatible (any server) | `provider/openaicompat` |
-| OpenAI | `provider/openai` |
-| Anthropic | `provider/anthropic` |
-| Gemini | `provider/gemini` |
-| Moonshot (Kimi) | `provider/moonshot` |
-| OpenRouter | `provider/openrouter` |
-| Ollama | `provider/ollama` |
-| vLLM | `provider/vllm` |
+| Driver | Package | Chat | Embed | Image | Audio | Rerank | Decide |
+|---|---|---|---|---|---|---|---|
+| OpenAI-compatible (any server) | `provider/openaicompat` | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| OpenAI | `provider/openai` | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| Anthropic | `provider/anthropic` | ✓ | | | | | |
+| Gemini | `provider/gemini` | ✓ | ✓ | | | | |
+| Moonshot (Kimi) | `provider/moonshot` | ✓ | | | | | |
+| OpenRouter | `provider/openrouter` | ✓ | | | | | |
+| Ollama | `provider/ollama` | ✓ | ✓ | | | | |
+| vLLM | `provider/vllm` | ✓ | ✓ | | | ✓ | |
+| System One (Jev, Laya, Clef) | `provider/systemone` | | | | | | ✓ |
+
+Each column is its own interface: `Provider`, `Embedder`, `ImageGenerator`,
+`Speaker` and `Transcriber`, `Reranker`, `Decider`.
 
 Opt-in extras: `retry` (backoff middleware), `probe` (check what a provider
-really supports), `config` (named providers from `$XDG_CONFIG_HOME`).
+really supports), `config` (named providers from `$XDG_CONFIG_HOME`). Two
+separate modules keep their dependencies out of the library: `otel`
+(OpenTelemetry tracing and metrics) and `cmd/gollmiver`, a CLI for chatting
+with, pinging and probing providers.
+
 See [docs/design.md](docs/design.md) for how it fits together.
 
 ## License
