@@ -2,3 +2,4 @@
 # nothing else until a model entry says so.
 [openai-compatible."*"]
 streaming = true
+quirks = ["drop-rejected-param"]

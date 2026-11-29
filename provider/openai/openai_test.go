@@ -52,15 +52,16 @@ func TestRegistered(t *testing.T) {
 }
 
 func TestMatrix(t *testing.T) {
-	strict := []string{"no-temperature", "no-top-p", "no-stop"}
-	hybrid := []string{"sampling-needs-effort-none", "no-stop"}
+	strict := []string{"no-temperature", "no-top-p", "no-stop", "drop-rejected-param"}
+	hybrid := []string{"sampling-needs-effort-none", "no-stop", "drop-rejected-param"}
+	classic := []string{"drop-rejected-param"}
 	for model, want := range map[string]struct {
 		quirks    []string
 		effort    string
 		reasoning bool
 	}{
-		"gpt-4.1-mini":           {nil, "", false},
-		"gpt-4o":                 {nil, "", false},
+		"gpt-4.1-mini":           {classic, "", false},
+		"gpt-4o":                 {classic, "", false},
 		"o3":                     {strict, "", true},
 		"chat-latest":            {strict, "", true},
 		"gpt-5-nano":             {strict, "", true},
