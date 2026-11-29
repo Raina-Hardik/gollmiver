@@ -109,7 +109,7 @@ func encodeMessages(in []gollmiver.Message) (system any, out []map[string]any, e
 			blocks = []map[string]any{{"type": "tool_result", "tool_use_id": m.ToolCallID, "content": m.Text()}}
 		case gollmiver.RoleUser, gollmiver.RoleAssistant:
 			role = string(m.Role)
-			if blocks, err = encodeParts(m.Parts); err != nil {
+			if blocks, err = encodeParts(m.Role, m.Parts); err != nil {
 				return nil, nil, fmt.Errorf("message %d: %w", i, err)
 			}
 		default:
@@ -125,7 +125,7 @@ func encodeMessages(in []gollmiver.Message) (system any, out []map[string]any, e
 	return system, out, nil
 }
 
-func encodeParts(parts []gollmiver.Part) ([]map[string]any, error) {
+func encodeParts(role gollmiver.Role, parts []gollmiver.Part) ([]map[string]any, error) {
 	blocks := []map[string]any{}
 	for _, part := range parts {
 		switch pt := part.(type) {
@@ -152,6 +152,9 @@ func encodeParts(parts []gollmiver.Part) ([]map[string]any, error) {
 				blocks = append(blocks, map[string]any{"type": "thinking", "thinking": pt.Text, "signature": pt.Signature})
 			}
 		case gollmiver.ToolCall:
+			if role != gollmiver.RoleAssistant {
+				return nil, fmt.Errorf("%w: tool call in a %s message", gollmiver.ErrUnsupported, role)
+			}
 			input := json.RawMessage(pt.Arguments)
 			if pt.Arguments == "" {
 				input = json.RawMessage("{}")

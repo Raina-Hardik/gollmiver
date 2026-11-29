@@ -287,3 +287,31 @@ func TestRegistered(t *testing.T) {
 		t.Errorf("haiku 4.5 max output = %d", s.MaxOutputTokens)
 	}
 }
+
+func TestToolCallOutsideAssistant(t *testing.T) {
+	_, url := serve(t, "recorded/complete.json")
+	req := ask()
+	req.Messages = []gollmiver.Message{{Role: gollmiver.RoleUser, Parts: []gollmiver.Part{gollmiver.ToolCall{ID: "a", Name: "f"}}}}
+	if _, err := provider(t, url).Complete(context.Background(), req); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("err = %v, want ErrUnsupported", err)
+	}
+}
+
+func TestForcedToolChoiceOnNewModels(t *testing.T) {
+	s, url := serve(t, "recorded/complete.json")
+	req := ask()
+	req.ToolChoice = &gollmiver.ToolChoice{Mode: gollmiver.ToolChoiceRequired}
+	sonnet := func(c *gollmiver.Config) { c.Model = "claude-sonnet-5-5" }
+	if _, err := provider(t, url, sonnet).Complete(context.Background(), req); !errors.Is(err, gollmiver.ErrUnsupported) || s.n != 0 {
+		t.Errorf("fallback off: err = %v", err)
+	}
+	if _, err := provider(t, url, sonnet, func(c *gollmiver.Config) { c.Fallback = true }).Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if s.body["tool_choice"].(map[string]any)["type"] != "auto" {
+		t.Errorf("tool_choice = %v, want auto", s.body["tool_choice"])
+	}
+	if _, err := provider(t, url, func(c *gollmiver.Config) { c.Model = "claude-opus-5" }).Complete(context.Background(), req); err != nil {
+		t.Errorf("opus 5 accepts forced tool choice: %v", err)
+	}
+}

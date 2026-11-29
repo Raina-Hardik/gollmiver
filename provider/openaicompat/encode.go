@@ -117,6 +117,9 @@ func (p *Provider) encodeMessage(m gollmiver.Message) (map[string]any, error) {
 			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
 			onlyText = false
 		case gollmiver.ToolCall:
+			if m.Role != gollmiver.RoleAssistant {
+				return nil, fmt.Errorf("%w: tool call in a %s message", gollmiver.ErrUnsupported, m.Role)
+			}
 			calls = append(calls, map[string]any{
 				"id":       pt.ID,
 				"type":     "function",

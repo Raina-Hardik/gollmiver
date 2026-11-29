@@ -131,14 +131,20 @@ func wantWeatherCall(t *testing.T, r *gollmiver.Response, err error) {
 }
 
 func toolRoundTrip(p gollmiver.Provider) (*gollmiver.Response, error) {
-	return ToolRoundTrip(p, askWeather(), nil)
+	return ToolRoundTrip(p, askWeather(), false, nil)
 }
 
-// ToolRoundTrip asks for a tool call, sends the reply back unchanged with a
-// result, and returns the final reply. firstCheck, if set, inspects the
-// first reply.
-func ToolRoundTrip(p gollmiver.Provider, req gollmiver.Request, firstCheck func(*gollmiver.Response) error) (*gollmiver.Response, error) {
-	first, err := p.Complete(context.Background(), req)
+// ToolRoundTrip asks for a tool call (streamed if stream is set), sends the
+// reply back unchanged with a result, and returns the final reply.
+// firstCheck, if set, inspects the first reply.
+func ToolRoundTrip(p gollmiver.Provider, req gollmiver.Request, stream bool, firstCheck func(*gollmiver.Response) error) (*gollmiver.Response, error) {
+	var first *gollmiver.Response
+	var err error
+	if stream {
+		first, err = gollmiver.Collect(p.Stream(context.Background(), req))
+	} else {
+		first, err = p.Complete(context.Background(), req)
+	}
 	if err != nil {
 		return nil, err
 	}

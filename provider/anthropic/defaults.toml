@@ -16,3 +16,22 @@ max_output_tokens = 64000
 
 [anthropic."claude-opus-4-5*"]
 max_output_tokens = 64000
+
+# These reject forced tool choice (any, tool).
+[anthropic."claude-fable-5-1*"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
+
+[anthropic."claude-fable-5-2*"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
+
+[anthropic."claude-mythos-5-1*"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
+
+[anthropic."claude-mythos-5-2*"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
+
+[anthropic."claude-opus-5-5*"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
+
+[anthropic."claude-sonnet-5-5*"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
