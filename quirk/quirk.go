@@ -1,0 +1,75 @@
+// Package quirk holds gollmiver's built-in quirks. Drivers import it, so
+// these quirks are always registered.
+package quirk
+
+import (
+	"fmt"
+
+	"github.com/agnisys/gollmiver"
+)
+
+func init() {
+	gollmiver.RegisterQuirk(gollmiver.Quirk{
+		Name:   "no-temperature",
+		Before: drop("temperature", func(r *gollmiver.Request) **float64 { return &r.Temperature }),
+	})
+	gollmiver.RegisterQuirk(gollmiver.Quirk{
+		Name:   "no-top-p",
+		Before: drop("top_p", func(r *gollmiver.Request) **float64 { return &r.TopP }),
+	})
+	gollmiver.RegisterQuirk(gollmiver.Quirk{
+		Name:   "no-seed",
+		Before: drop("seed", func(r *gollmiver.Request) **int64 { return &r.Seed }),
+	})
+	gollmiver.RegisterQuirk(gollmiver.Quirk{
+		Name:   "clamp-temperature",
+		Before: clampTemperature,
+	})
+	gollmiver.RegisterQuirk(gollmiver.Quirk{
+		Name:     "default-max-tokens",
+		Fallback: true,
+		Before:   defaultMaxTokens,
+	})
+}
+
+// drop returns a Before hook that removes a param the model rejects.
+func drop[T any](param string, field func(*gollmiver.Request) **T) func(*gollmiver.Request, gollmiver.ModelSpec) []gollmiver.Adjustment {
+	return func(req *gollmiver.Request, _ gollmiver.ModelSpec) []gollmiver.Adjustment {
+		p := field(req)
+		if *p == nil {
+			return nil
+		}
+		from := **p
+		*p = nil
+		return []gollmiver.Adjustment{{Param: param, From: from, Reason: "the model rejects " + param}}
+	}
+}
+
+// clampTemperature lowers temperature to the model's MaxTemperature.
+func clampTemperature(req *gollmiver.Request, spec gollmiver.ModelSpec) []gollmiver.Adjustment {
+	if req.Temperature == nil || spec.MaxTemperature == nil || *req.Temperature <= *spec.MaxTemperature {
+		return nil
+	}
+	from := *req.Temperature
+	req.Temperature = new(*spec.MaxTemperature)
+	return []gollmiver.Adjustment{{
+		Param:  "temperature",
+		From:   from,
+		To:     *spec.MaxTemperature,
+		Reason: fmt.Sprintf("the model accepts at most %g", *spec.MaxTemperature),
+	}}
+}
+
+// defaultMaxTokens sets an unset max_tokens to the model's MaxOutputTokens,
+// for providers that require it. It runs only with fallback on.
+func defaultMaxTokens(req *gollmiver.Request, spec gollmiver.ModelSpec) []gollmiver.Adjustment {
+	if req.MaxTokens != nil || spec.MaxOutputTokens == 0 {
+		return nil
+	}
+	req.MaxTokens = new(spec.MaxOutputTokens)
+	return []gollmiver.Adjustment{{
+		Param:  "max_tokens",
+		To:     spec.MaxOutputTokens,
+		Reason: "the provider requires max_tokens; used the model's maximum",
+	}}
+}

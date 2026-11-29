@@ -64,15 +64,16 @@ warning. There are no per-provider exceptions.
 
 ## Capabilities and quirks
 
-- **Capabilities are data**: an embedded TOML matrix of driver and model
-  defaults, which the user's config can override.
+- **Capabilities and limits are data**: an embedded TOML matrix of driver
+  and model defaults, which the user's config can override.
 - **Quirks are code**: named rules in their own registry, such as
-  `no-temperature` or `max-temperature-0.6`. The matrix refers to them by name.
+  `no-temperature` or `clamp-temperature`. The matrix refers to them by name,
+  and quirks read limits from it.
 
 ```toml
-[openai."gpt-6*"]
-vision = true
-quirks = ["no-temperature"]
+[moonshot."kimi-*"]
+max_temperature = 0.6
+quirks = ["clamp-temperature"]
 ```
 
 A quirk can:
