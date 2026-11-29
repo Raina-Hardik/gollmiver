@@ -201,9 +201,11 @@ func TestEncodeMessages(t *testing.T) {
 			gollmiver.ImagePart{MediaType: "image/png", Data: []byte{1, 2, 3}},
 		}},
 		{
-			Role:      gollmiver.RoleAssistant,
-			Parts:     []gollmiver.Part{gollmiver.ReasoningPart{Driver: openaicompat.Name, Text: "hmm"}},
-			ToolCalls: []gollmiver.ToolCall{{ID: "call_1", Name: "look", Arguments: `{"x":1}`}},
+			Role: gollmiver.RoleAssistant,
+			Parts: []gollmiver.Part{
+				gollmiver.ReasoningPart{Driver: openaicompat.Name, Text: "hmm"},
+				gollmiver.ToolCall{ID: "call_1", Name: "look", Arguments: `{"x":1}`},
+			},
 		},
 		gollmiver.ToolResult("call_1", "a cat"),
 	}}
@@ -285,15 +287,15 @@ func TestDecodeToolCallsKeepsRawArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.FinishReason != gollmiver.FinishToolCalls || len(r.Message.ToolCalls) != 1 {
+	if r.FinishReason != gollmiver.FinishToolCalls || len(r.Message.ToolCalls()) != 1 {
 		t.Fatalf("got %+v", r)
 	}
 	// The fixture's arguments are deliberately malformed JSON.
-	if c := r.Message.ToolCalls[0]; c.ID != "call_1" || c.Name != "get_weather" || c.Arguments != `{"city": "Paris"` {
+	if c := r.Message.ToolCalls()[0]; c.ID != "call_1" || c.Name != "get_weather" || c.Arguments != `{"city": "Paris"` {
 		t.Errorf("tool call = %+v", c)
 	}
-	if len(r.Message.Parts) != 0 {
-		t.Errorf("null content should give no parts: %+v", r.Message.Parts)
+	if len(r.Message.Parts) != 1 {
+		t.Errorf("null content should give only the tool call part: %+v", r.Message.Parts)
 	}
 }
 
@@ -471,7 +473,7 @@ func TestStreamToolCalls(t *testing.T) {
 		{ID: "call_1", Name: "get_weather", Arguments: `{"city":"Paris"}`},
 		{ID: "call_2", Name: "get_time", Arguments: `{}`},
 	}
-	if r == nil || !slices.Equal(r.Message.ToolCalls, want) || r.FinishReason != gollmiver.FinishToolCalls {
+	if r == nil || !slices.Equal(r.Message.ToolCalls(), want) || r.FinishReason != gollmiver.FinishToolCalls {
 		t.Errorf("final = %+v", r)
 	}
 }

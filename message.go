@@ -16,13 +16,14 @@ const (
 //
 // An assistant message returned in a Response can be appended to the next
 // request's Messages unchanged. That keeps reasoning parts, signatures and
-// tool calls intact, which some providers require.
+// tool calls intact, in the order the provider returned them, which some
+// providers require.
 type Message struct {
-	Role  Role
-	Parts []Part
+	Role Role
 
-	// ToolCalls holds the tool calls an assistant message made.
-	ToolCalls []ToolCall
+	// Parts is the content, in order. An assistant's tool calls are
+	// ToolCall parts.
+	Parts []Part
 
 	// ToolCallID links a RoleTool message to the ToolCall it answers.
 	ToolCallID string
@@ -42,6 +43,17 @@ func (m Message) Text() string {
 	return b.String()
 }
 
+// ToolCalls returns the message's tool calls, in order.
+func (m Message) ToolCalls() []ToolCall {
+	var out []ToolCall
+	for _, p := range m.Parts {
+		if c, ok := p.(ToolCall); ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // System returns a system message with one text part.
 func System(text string) Message {
 	return Message{Role: RoleSystem, Parts: []Part{TextPart{Text: text}}}
@@ -57,8 +69,8 @@ func ToolResult(callID, content string) Message {
 	return Message{Role: RoleTool, ToolCallID: callID, Parts: []Part{TextPart{Text: content}}}
 }
 
-// Part is one piece of a message's content: TextPart, ImagePart or
-// ReasoningPart.
+// Part is one piece of a message's content: TextPart, ImagePart,
+// ReasoningPart or ToolCall.
 type Part interface{ part() }
 
 // TextPart is plain text.
@@ -97,6 +109,7 @@ type ReasoningPart struct {
 func (TextPart) part()      {}
 func (ImagePart) part()     {}
 func (ReasoningPart) part() {}
+func (ToolCall) part()      {}
 
 // Tool describes a function the model may call.
 type Tool struct {

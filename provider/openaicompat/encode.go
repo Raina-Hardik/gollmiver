@@ -98,7 +98,7 @@ func (p *Provider) encodeMessage(m gollmiver.Message) (map[string]any, error) {
 		wm["tool_call_id"] = m.ToolCallID
 	}
 
-	var parts []map[string]any
+	var parts, calls []map[string]any
 	var text, reasoning string
 	onlyText := true
 	for _, part := range m.Parts {
@@ -116,6 +116,12 @@ func (p *Provider) encodeMessage(m gollmiver.Message) (map[string]any, error) {
 			}
 			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
 			onlyText = false
+		case gollmiver.ToolCall:
+			calls = append(calls, map[string]any{
+				"id":       pt.ID,
+				"type":     "function",
+				"function": map[string]any{"name": pt.Name, "arguments": pt.Arguments},
+			})
 		case gollmiver.ReasoningPart:
 			// Reasoning goes back only to the driver that produced it, and
 			// only if this provider wants it.
@@ -131,22 +137,14 @@ func (p *Provider) encodeMessage(m gollmiver.Message) (map[string]any, error) {
 		wm["content"] = text
 	case len(parts) > 0:
 		wm["content"] = parts
-	case len(m.ToolCalls) == 0:
+	case len(calls) == 0:
 		wm["content"] = ""
 	}
 	if reasoning != "" {
 		wm["reasoning_content"] = reasoning
 	}
 
-	if len(m.ToolCalls) > 0 {
-		calls := make([]map[string]any, len(m.ToolCalls))
-		for i, c := range m.ToolCalls {
-			calls[i] = map[string]any{
-				"id":       c.ID,
-				"type":     "function",
-				"function": map[string]any{"name": c.Name, "arguments": c.Arguments},
-			}
-		}
+	if len(calls) > 0 {
 		wm["tool_calls"] = calls
 	}
 	return wm, nil
@@ -233,8 +231,8 @@ func (p *Provider) response(model, text, reasoning string, calls []gollmiver.Too
 	if text != "" {
 		msg.Parts = append(msg.Parts, gollmiver.TextPart{Text: text})
 	}
-	if len(calls) > 0 {
-		msg.ToolCalls = calls
+	for _, c := range calls {
+		msg.Parts = append(msg.Parts, c)
 	}
 	return &gollmiver.Response{
 		Message:         msg,
