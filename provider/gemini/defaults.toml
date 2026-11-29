@@ -1,0 +1,10 @@
+# Gemini API (generateContent). JSON schemas go in responseJsonSchema;
+# declared "schema" rather than "strict" to be conservative. Not yet
+# recorded against the live API.
+[gemini."*"]
+streaming = true
+tools = true
+vision = true
+seed = true
+reasoning = true
+structured_output = "schema"

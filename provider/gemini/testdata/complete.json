@@ -1,0 +1,13 @@
+{
+  "candidates": [{
+    "content": {"role": "model", "parts": [
+      {"text": "Thinking about greetings.", "thought": true},
+      {"text": "Hello there!", "thoughtSignature": "c2lnLXRleHQ="}
+    ]},
+    "finishReason": "STOP",
+    "index": 0
+  }],
+  "usageMetadata": {"promptTokenCount": 12, "candidatesTokenCount": 4, "thoughtsTokenCount": 20, "cachedContentTokenCount": 8, "totalTokenCount": 36},
+  "modelVersion": "gemini-test-001",
+  "responseId": "r1"
+}
