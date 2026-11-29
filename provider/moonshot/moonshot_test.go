@@ -1,6 +1,8 @@
 package moonshot_test
 
 import (
+	"errors"
+	"log/slog"
 	"net/http"
 	"testing"
 
@@ -44,7 +46,70 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.StructuredOutput != gollmiver.StructuredSchema || len(s.Quirks) != 2 {
+	if s.StructuredOutput != gollmiver.StructuredSchema || len(s.Quirks) != 4 {
 		t.Errorf("spec = %+v", s)
+	}
+}
+
+func TestFixedSampling(t *testing.T) {
+	s, _ := gollmiver.Spec(moonshot.Name, "kimi-k2.6")
+	for _, tc := range []struct {
+		name     string
+		temp     float64
+		effort   string
+		fallback bool
+		wantErr  bool
+		wantTemp float64
+	}{
+		{"matching value passes, thinking on", 1, "", false, false, 1},
+		{"matching value passes, thinking off", 0.6, "none", false, false, 0.6},
+		{"mismatch refused", 0.6, "", false, true, 0},
+		{"mismatch snapped under fallback", 0, "none", true, false, 0.6},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := gollmiver.Request{Temperature: new(tc.temp)}
+			if tc.effort != "" {
+				req.Reasoning = &gollmiver.ReasoningConfig{Effort: tc.effort}
+			}
+			_, err := gollmiver.ApplyQuirks(&req, s, tc.fallback, slog.New(slog.DiscardHandler))
+			if tc.wantErr {
+				if !errors.Is(err, gollmiver.ErrUnsupported) {
+					t.Errorf("err = %v, want ErrUnsupported", err)
+				}
+				return
+			}
+			if err != nil || *req.Temperature != tc.wantTemp {
+				t.Errorf("temperature = %v, err = %v", *req.Temperature, err)
+			}
+		})
+	}
+}
+
+func TestForcedToolChoiceOnlyWithThinking(t *testing.T) {
+	s, _ := gollmiver.Spec(moonshot.Name, "kimi-k2.6")
+	req := gollmiver.Request{ToolChoice: &gollmiver.ToolChoice{Mode: gollmiver.ToolChoiceRequired}, Reasoning: &gollmiver.ReasoningConfig{Effort: "none"}}
+	if _, err := gollmiver.ApplyQuirks(&req, s, false, nil); err != nil {
+		t.Errorf("thinking off: %v", err)
+	}
+	req.Reasoning = nil
+	if _, err := gollmiver.ApplyQuirks(&req, s, false, nil); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("thinking on: err = %v", err)
+	}
+}
+
+func TestReasoningPlaceholder(t *testing.T) {
+	s, _ := gollmiver.Spec(moonshot.Name, "kimi-k2.7-code")
+	asst := gollmiver.Message{Role: gollmiver.RoleAssistant, Parts: []gollmiver.Part{gollmiver.ToolCall{ID: "a", Name: "f"}}}
+	orig := []gollmiver.Message{gollmiver.User("hi"), asst, gollmiver.ToolResult("a", "ok")}
+	req := gollmiver.Request{Messages: orig}
+	adj, err := gollmiver.ApplyQuirks(&req, s, false, nil)
+	if err != nil || len(adj) != 1 {
+		t.Fatalf("adj = %+v, err = %v", adj, err)
+	}
+	if r, ok := req.Messages[1].Parts[0].(gollmiver.ReasoningPart); !ok || r.Driver != moonshot.Name || r.Text != " " {
+		t.Errorf("parts = %+v", req.Messages[1].Parts)
+	}
+	if len(orig[1].Parts) != 1 {
+		t.Error("the caller's messages were modified")
 	}
 }
