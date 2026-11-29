@@ -18,6 +18,44 @@ go get github.com/agnisys/gollmiver
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Use
+
+```go
+import (
+	"github.com/agnisys/gollmiver"
+	_ "github.com/agnisys/gollmiver/provider/anthropic"
+)
+
+p, err := gollmiver.New(gollmiver.Config{
+	Driver: "anthropic",
+	Model:  "claude-haiku-5-5",
+	APIKey: os.Getenv("ANTHROPIC_API_KEY"),
+})
+r, err := p.Complete(ctx, gollmiver.Request{
+	Messages:  []gollmiver.Message{gollmiver.User("Hello!")},
+	MaxTokens: new(1024),
+})
+fmt.Println(r.Text())
+```
+
+`p.Stream` returns an iterator of chunks. Unset fields are never sent, and
+`r.Wire` reports exactly what was.
+
+| Driver | Package |
+|---|---|
+| OpenAI-compatible (any server) | `provider/openaicompat` |
+| OpenAI | `provider/openai` |
+| Anthropic | `provider/anthropic` |
+| Gemini | `provider/gemini` |
+| Moonshot (Kimi) | `provider/moonshot` |
+| OpenRouter | `provider/openrouter` |
+| Ollama | `provider/ollama` |
+| vLLM | `provider/vllm` |
+
+Opt-in extras: `retry` (backoff middleware), `probe` (check what a provider
+really supports), `config` (named providers from `$XDG_CONFIG_HOME`).
+See [docs/design.md](docs/design.md) for how it fits together.
+
 ## License
 
 [Apache-2.0](LICENSE)
