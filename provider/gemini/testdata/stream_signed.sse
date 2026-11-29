@@ -1,0 +1,6 @@
+data: {"candidates": [{"content": {"role": "model", "parts": [{"text": "Paris is "}]}}], "modelVersion": "gemini-test-001"}
+
+data: {"candidates": [{"content": {"role": "model", "parts": [{"text": "the capital."}]}}], "modelVersion": "gemini-test-001"}
+
+data: {"candidates": [{"content": {"role": "model", "parts": [{"text": "", "thoughtSignature": "dHJhaWxpbmc="}]}, "finishReason": "STOP"}], "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 4, "totalTokenCount": 9}, "modelVersion": "gemini-test-001"}
+

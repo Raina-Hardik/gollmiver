@@ -132,4 +132,8 @@ type ToolCall struct {
 	// Arguments is the raw JSON the model produced. It is never parsed or
 	// repaired, so it may be malformed.
 	Arguments string
+
+	// Signature is opaque data some providers attach to a call and require
+	// back unchanged on later turns (Gemini's thought signatures).
+	Signature string
 }

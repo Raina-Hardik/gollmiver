@@ -1,0 +1,11 @@
+{
+  "candidates": [{
+    "content": {"role": "model", "parts": [
+      {"functionCall": {"id": "abc1", "name": "get_weather", "args": {"city": "Paris"}}, "thoughtSignature": "c2lnLTE="},
+      {"functionCall": {"id": "abc2", "name": "get_weather", "args": {"city": "Rome"}}}
+    ]},
+    "finishReason": "STOP"
+  }],
+  "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 10, "totalTokenCount": 40},
+  "modelVersion": "gemini-test-001"
+}

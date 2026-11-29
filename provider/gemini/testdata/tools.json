@@ -1,0 +1,11 @@
+{
+  "candidates": [{
+    "content": {"role": "model", "parts": [
+      {"functionCall": {"name": "fs_read", "args": {"path": "a.txt"}}, "thoughtSignature": "c2lnLWNhbGw="},
+      {"functionCall": {"id": "fc-2", "name": "get_time", "args": {}}}
+    ]},
+    "finishReason": "STOP"
+  }],
+  "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 10, "totalTokenCount": 40},
+  "modelVersion": "gemini-test-001"
+}
