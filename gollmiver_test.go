@@ -195,7 +195,7 @@ func TestErrorCarriesWire(t *testing.T) {
 	if !errors.Is(err, gollmiver.ErrMissingParam) {
 		t.Error("Unwrap does not reach ErrMissingParam")
 	}
-	want := "gollmiver: fake: HTTP 400: max_tokens required: gollmiver: missing required parameter"
+	want := "gollmiver: fake: HTTP 400: max_tokens required: missing required parameter"
 	if err.Error() != want {
 		t.Errorf("Error() = %q\nwant      %q", err.Error(), want)
 	}

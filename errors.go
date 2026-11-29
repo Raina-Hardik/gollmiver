@@ -3,6 +3,7 @@ package gollmiver
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -66,7 +67,7 @@ func (e *Error) Error() string {
 		msg += ": " + e.Message
 	}
 	if e.Err != nil {
-		msg += ": " + e.Err.Error()
+		msg += ": " + strings.TrimPrefix(e.Err.Error(), "gollmiver: ")
 	}
 	return msg
 }

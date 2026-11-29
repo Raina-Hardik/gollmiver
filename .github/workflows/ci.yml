@@ -16,12 +16,14 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: workspace
+        run: go work init . ./cmd/gollmiver
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - name: vet
-        run: go vet ./...
+        run: go vet ./... ./cmd/gollmiver/...
       - name: test
-        run: go test -race ./...
+        run: go test -race ./... ./cmd/gollmiver/...
 
   lint:
     runs-on: ubuntu-latest
@@ -30,6 +32,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: workspace
+        run: go work init . ./cmd/gollmiver
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15
+          args: ./... ./cmd/gollmiver/...
