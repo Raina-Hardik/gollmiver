@@ -1,0 +1,30 @@
+name: pr
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - name: check title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if ! grep -qE '^[a-z]+\([a-z0-9._/-]+\): [^ ].*$' <<<"$TITLE"; then
+            echo "::error::PR title must look like 'verb(scope): desc', e.g. 'fix(anthropic): handle empty stop reason'"
+            exit 1
+          fi
+          ai_box=false
+          grep -qiE '^\s*- \[x\] AI tools assisted' <<<"$BODY" && ai_box=true
+          ai_tag=false
+          grep -qE ' \[AI\]$' <<<"$TITLE" && ai_tag=true
+          if [ "$ai_box" != "$ai_tag" ]; then
+            echo "::error::The AI box and the ' [AI]' title suffix must match: tick both or neither."
+            exit 1
+          fi
