@@ -1,0 +1,4 @@
+# Defaults for unknown OpenAI-compatible servers. Most stream; claim
+# nothing else until a model entry says so.
+[openai-compatible."*"]
+streaming = true
