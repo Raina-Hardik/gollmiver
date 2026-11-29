@@ -104,6 +104,25 @@ func (k *Kit) Send(ctx context.Context, req gollmiver.Request, stream bool) (*ht
 	}
 }
 
+// SendBody posts body as is, without spec, quirks or fallback, for
+// endpoints other than chat (e.g. embeddings). The caller must close a
+// successful response.
+func (k *Kit) SendBody(ctx context.Context, body map[string]any) (*http.Response, *gollmiver.Wire, error) {
+	wire := &gollmiver.Wire{Sent: k.sent(body)}
+	resp, err := k.post(ctx, body, false)
+	if err != nil {
+		wire.Attempts = append(wire.Attempts, gollmiver.Attempt{Err: err.Error()})
+		e := k.Fail(wire, 0, err)
+		e.Wire.Attempts[len(e.Wire.Attempts)-1].Class = e.Class()
+		return nil, wire, e
+	}
+	if resp.StatusCode >= 300 {
+		return nil, wire, k.httpError(resp, wire)
+	}
+	wire.Attempts = append(wire.Attempts, gollmiver.Attempt{StatusCode: resp.StatusCode})
+	return resp, wire, nil
+}
+
 func (k *Kit) post(ctx context.Context, body map[string]any, stream bool) (*http.Response, error) {
 	data, err := json.Marshal(body)
 	if err != nil {

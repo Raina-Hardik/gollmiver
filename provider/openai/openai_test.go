@@ -92,7 +92,12 @@ func TestMatrix(t *testing.T) {
 // capture serves a canned reply and keeps the last request body.
 func capture(t *testing.T) (*map[string]any, string) {
 	t.Helper()
-	reply, err := os.ReadFile("testdata/recorded/complete.json")
+	return captureFile(t, "testdata/recorded/complete.json")
+}
+
+func captureFile(t *testing.T, path string) (*map[string]any, string) {
+	t.Helper()
+	reply, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
