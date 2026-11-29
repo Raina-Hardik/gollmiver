@@ -31,6 +31,9 @@ type Config struct {
 	// required field the caller left unset. Each recovery logs a warning.
 	Fallback bool
 
+	// Matrix overrides the driver's built-in model specs. See Matrix.
+	Matrix *Matrix
+
 	// Logger receives warnings. It defaults to slog.Default(). Use a
 	// logger with a discarding handler to silence them.
 	Logger *slog.Logger
