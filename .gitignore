@@ -1,0 +1,16 @@
+# Binaries and build output
+/bin/
+*.exe
+*.test
+*.out
+
+# Coverage
+coverage.*
+*.cover
+
+# Go workspaces
+go.work
+go.work.sum
+
+# Local env
+.env
