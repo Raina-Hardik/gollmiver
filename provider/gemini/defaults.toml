@@ -1,6 +1,7 @@
-# Gemini API (generateContent). JSON schemas go in responseJsonSchema;
-# declared "schema" rather than "strict" to be conservative. Not yet
-# recorded against the live API.
+# Gemini API (generateContent). Sources: Google's docs and litellm's model
+# data; not yet recorded against the live API. JSON schemas go in
+# responseJsonSchema; declared "schema" rather than "strict" to be
+# conservative.
 #
 # Reasoning: Gemini 3 and later take named thinking levels and cannot turn
 # thinking off; Gemini 2.5 takes a token budget (0 turns it off on Flash).
@@ -13,6 +14,46 @@ seed = true
 reasoning = true
 structured_output = "schema"
 reasoning_style = "level"
+reasoning_efforts = ["minimal", "low", "medium", "high"]
+max_output_tokens = 65536
+quirks = ["gemini-signature-retry"]
 
 [gemini."gemini-2.5*"]
 reasoning_style = "budget"
+reasoning_efforts = ["none"]
+
+[gemini."gemini-3-pro*"]
+reasoning_efforts = ["low", "high"]
+
+# These ignore sampling params.
+[gemini."gemini-3.5-flash-lite*"]
+quirks = ["gemini-signature-retry", "no-temperature", "no-top-p"]
+
+[gemini."gemini-3.6-flash*"]
+quirks = ["gemini-signature-retry", "no-temperature", "no-top-p"]
+
+[gemini."gemini-3.7-flash*"]
+reasoning_efforts = ["low", "medium", "high"]
+quirks = ["gemini-signature-retry", "no-temperature", "no-top-p"]
+
+[gemini."gemini-3.8-flash*"]
+reasoning_efforts = ["low", "medium", "high"]
+quirks = ["gemini-signature-retry", "no-temperature", "no-top-p"]
+
+[gemini."gemini-4*"]
+max_output_tokens = 1048576
+reasoning_efforts = ["low", "medium", "high"]
+
+[gemini."gemini-4-hydrogen*"]
+reasoning_efforts = ["low", "medium", "high", "xhigh"]
+
+[gemini."gemini-4-neon*"]
+reasoning_efforts = ["low", "medium", "high", "xhigh"]
+
+[gemini."gemma-3*"]
+reasoning = false
+max_output_tokens = 8192
+
+[gemini."gemma-4*"]
+reasoning = false
+max_output_tokens = 32768

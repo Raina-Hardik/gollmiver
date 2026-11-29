@@ -2,8 +2,10 @@ package gemini_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -302,7 +304,7 @@ func TestUnsignedCallGetsPlaceholder(t *testing.T) {
 		t.Fatal(err)
 	}
 	parts := s.body["contents"].([]any)[1].(map[string]any)["parts"].([]any)
-	if parts[0].(map[string]any)["thoughtSignature"] != "skip_thought_signature_validator" || parts[1].(map[string]any)["thoughtSignature"] != nil {
+	if parts[0].(map[string]any)["thoughtSignature"] != base64.StdEncoding.EncodeToString([]byte("skip_thought_signature_validator")) || parts[1].(map[string]any)["thoughtSignature"] != nil {
 		t.Errorf("parts = %v", parts)
 	}
 	results := s.body["contents"].([]any)[2].(map[string]any)["parts"].([]any)
@@ -370,5 +372,67 @@ func TestStreamTrailingSignature(t *testing.T) {
 	last := parts[len(parts)-1].(map[string]any)
 	if last["thoughtSignature"] != "dHJhaWxpbmc=" {
 		t.Errorf("trailing signature lost: %v", parts)
+	}
+}
+
+func TestGemini25NoIDsOrPlaceholder(t *testing.T) {
+	s, url := serve(t, "complete.json", 200)
+	p, err := gemini.New(gollmiver.Config{BaseURL: url, Model: "gemini-2.5-flash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := ask()
+	req.Messages = append(req.Messages,
+		gollmiver.Message{Role: gollmiver.RoleAssistant, Parts: []gollmiver.Part{gollmiver.ToolCall{ID: "abc", Name: "a"}}},
+		gollmiver.ToolResult("abc", "x"))
+	if _, err := p.Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	call := s.body["contents"].([]any)[1].(map[string]any)["parts"].([]any)[0].(map[string]any)
+	fr := s.body["contents"].([]any)[2].(map[string]any)["parts"].([]any)[0].(map[string]any)["functionResponse"].(map[string]any)
+	if call["functionCall"].(map[string]any)["id"] != nil || call["thoughtSignature"] != nil || fr["id"] != nil {
+		t.Errorf("2.5 got ids or a placeholder: %v / %v", call, fr)
+	}
+}
+
+func TestSignatureRetry(t *testing.T) {
+	var bodies []map[string]any
+	replies := []string{"error_signature.json", "complete.json"}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		bodies = append(bodies, b)
+		f := replies[min(len(bodies)-1, 1)]
+		data, _ := os.ReadFile("testdata/" + f)
+		if f == "error_signature.json" {
+			w.WriteHeader(400)
+		}
+		_, _ = w.Write(data)
+	}))
+	defer ts.Close()
+	p, _ := gemini.New(gollmiver.Config{BaseURL: ts.URL, Model: "gemini-3.6-flash", Fallback: true, Logger: slog.New(slog.DiscardHandler)})
+	req := ask()
+	req.Messages = append(req.Messages,
+		gollmiver.Message{Role: gollmiver.RoleAssistant, Parts: []gollmiver.Part{gollmiver.ToolCall{ID: "abc", Name: "a", Signature: "foreign"}}},
+		gollmiver.ToolResult("abc", "x"))
+	r, err := p.Complete(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := bodies[1]["contents"].([]any)[1].(map[string]any)["parts"].([]any)[0].(map[string]any)
+	if len(bodies) != 2 || call["thoughtSignature"] != base64.StdEncoding.EncodeToString([]byte("skip_thought_signature_validator")) {
+		t.Errorf("retry part = %v", call)
+	}
+	if len(r.Wire.Adjustments) != 1 || r.Wire.Adjustments[0].Quirk != "gemini-signature-retry" {
+		t.Errorf("adjustments = %+v", r.Wire.Adjustments)
+	}
+}
+
+func TestGeminiMatrix(t *testing.T) {
+	if _, err := reasoningBody(t, "gemini-3.7-flash", &gollmiver.ReasoningConfig{Effort: "minimal"}); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("minimal on 3.7-flash: err = %v", err)
+	}
+	if s, _ := gollmiver.Spec(gemini.Name, "gemini-4-neon"); s.MaxOutputTokens != 1048576 || !slices.Contains(s.ReasoningEfforts, "xhigh") {
+		t.Errorf("gemini-4-neon spec = %+v", s)
 	}
 }
