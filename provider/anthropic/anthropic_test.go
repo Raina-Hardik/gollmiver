@@ -12,8 +12,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agnisys/gollmiver"
+	"github.com/agnisys/gollmiver/internal/conformance"
 	"github.com/agnisys/gollmiver/provider/anthropic"
 )
 
@@ -388,5 +390,17 @@ func TestEmptyText(t *testing.T) {
 	req.Messages = []gollmiver.Message{{Role: gollmiver.RoleUser, Parts: []gollmiver.Part{gollmiver.TextPart{}}}}
 	if _, err := provider(t, url).Complete(context.Background(), req); !errors.Is(err, gollmiver.ErrUnsupported) {
 		t.Errorf("empty message: err = %v", err)
+	}
+}
+
+func TestStreamStall(t *testing.T) {
+	url := conformance.StallServer(t, "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-test\",\"usage\":{\"input_tokens\":5}}}\n\n"+
+		"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"+
+		"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hel\"}}\n\n")
+	s := gollmiver.Wrap(provider(t, url), gollmiver.StreamIdleTimeout(100*time.Millisecond)).Stream(context.Background(), ask())
+	_, err := gollmiver.Collect(s)
+	var e *gollmiver.Error
+	if !errors.As(err, &e) || !errors.Is(err, gollmiver.ErrStreamIdle) || e.Partial.Text() != "Hel" {
+		t.Errorf("err = %v", err)
 	}
 }

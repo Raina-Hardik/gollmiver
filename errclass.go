@@ -39,7 +39,7 @@ func (e *Error) Class() ErrorClass {
 	switch {
 	case errors.Is(e.Err, context.Canceled):
 		return ClassCanceled
-	case errors.Is(e.Err, context.DeadlineExceeded):
+	case errors.Is(e.Err, context.DeadlineExceeded), errors.Is(e.Err, ErrStreamIdle):
 		return ClassTimeout
 	case errors.Is(e.Err, ErrMissingParam), errors.Is(e.Err, ErrUnsupported):
 		return ClassInvalid

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agnisys/gollmiver"
 	"github.com/agnisys/gollmiver/internal/conformance"
@@ -454,5 +455,15 @@ func TestEmbed(t *testing.T) {
 	first := reqs[0].(map[string]any)
 	if s.path != "/v1beta/models/gemini-embedding-001:batchEmbedContents" || first["model"] != "models/gemini-embedding-001" || first["outputDimensionality"] != 3.0 {
 		t.Errorf("path %s, request %v", s.path, first)
+	}
+}
+
+func TestStreamStall(t *testing.T) {
+	url := conformance.StallServer(t, "data: {\"candidates\": [{\"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Hel\"}]}}]}\n\n")
+	s := gollmiver.Wrap(provider(t, url), gollmiver.StreamIdleTimeout(100*time.Millisecond)).Stream(context.Background(), ask())
+	_, err := gollmiver.Collect(s)
+	var e *gollmiver.Error
+	if !errors.As(err, &e) || !errors.Is(err, gollmiver.ErrStreamIdle) || e.Partial.Text() != "Hel" {
+		t.Errorf("err = %v", err)
 	}
 }
