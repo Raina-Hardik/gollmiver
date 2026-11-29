@@ -16,7 +16,10 @@ import (
 // removed before sending. Only fields the caller set are included; Extra is
 // merged last.
 func encode(req gollmiver.Request, spec gollmiver.ModelSpec) (map[string]any, error) {
-	system, contents, err := encodeContents(req.Messages)
+	// Gemini 3 and later (level-style models) take call ids and require
+	// signatures on calls; Gemini 2.5 rejects ids.
+	gen3 := spec.ReasoningStyle != "budget"
+	system, contents, err := encodeContents(req.Messages, gen3)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +99,7 @@ func encode(req gollmiver.Request, spec gollmiver.ModelSpec) (map[string]any, er
 // encodeContents turns leading system messages into systemInstruction and
 // the rest into contents. Tool results become functionResponse parts in a
 // user turn; consecutive user turns are merged.
-func encodeContents(in []gollmiver.Message) (system map[string]any, out []map[string]any, err error) {
+func encodeContents(in []gollmiver.Message, gen3 bool) (system map[string]any, out []map[string]any, err error) {
 	i := 0
 	var sys []map[string]any
 	for ; i < len(in) && in[i].Role == gollmiver.RoleSystem; i++ {
@@ -121,12 +124,12 @@ func encodeContents(in []gollmiver.Message) (system map[string]any, out []map[st
 		switch m.Role {
 		case gollmiver.RoleUser:
 			role = "user"
-			if parts, err = encodeParts(m); err != nil {
+			if parts, err = encodeParts(m, gen3); err != nil {
 				return nil, nil, fmt.Errorf("message %d: %w", i, err)
 			}
 		case gollmiver.RoleAssistant:
 			role = "model"
-			if parts, err = encodeParts(m); err != nil {
+			if parts, err = encodeParts(m, gen3); err != nil {
 				return nil, nil, fmt.Errorf("message %d: %w", i, err)
 			}
 		case gollmiver.RoleTool:
@@ -136,7 +139,7 @@ func encodeContents(in []gollmiver.Message) (system map[string]any, out []map[st
 				return nil, nil, fmt.Errorf("message %d: tool result %q matches no tool call", i, m.ToolCallID)
 			}
 			fr := map[string]any{"name": name, "response": toolResponse(m.Text())}
-			if m.ToolCallID != "" && !strings.HasPrefix(m.ToolCallID, localIDPrefix) {
+			if gen3 && m.ToolCallID != "" && !strings.HasPrefix(m.ToolCallID, localIDPrefix) {
 				fr["id"] = m.ToolCallID
 			}
 			parts = []map[string]any{{"functionResponse": fr}}
@@ -186,7 +189,7 @@ func toolResponse(text string) any {
 	return map[string]any{"result": text}
 }
 
-func encodeParts(m gollmiver.Message) ([]map[string]any, error) {
+func encodeParts(m gollmiver.Message, gen3 bool) ([]map[string]any, error) {
 	parts := []map[string]any{}
 	pendingSig := "" // a text signature, carried to the next text part
 	flush := func() {
@@ -247,14 +250,14 @@ func encodeParts(m gollmiver.Message) ([]map[string]any, error) {
 				}
 			}
 			fc := map[string]any{"name": pt.Name, "args": args}
-			if pt.ID != "" && !strings.HasPrefix(pt.ID, localIDPrefix) {
+			if gen3 && pt.ID != "" && !strings.HasPrefix(pt.ID, localIDPrefix) {
 				fc["id"] = pt.ID
 			}
 			p := map[string]any{"functionCall": fc}
 			switch {
 			case pt.Signature != "":
 				p["thoughtSignature"] = pt.Signature
-			case firstCall:
+			case firstCall && gen3:
 				// Gemini 3 and later require a signature on the first call
 				// of a turn. History from another provider has none; this
 				// documented placeholder skips the check.
@@ -271,8 +274,9 @@ func encodeParts(m gollmiver.Message) ([]map[string]any, error) {
 }
 
 // skipSignature is Gemini's documented placeholder for a function call
-// whose thought signature is unknown.
-const skipSignature = "skip_thought_signature_validator"
+// whose thought signature is unknown. Signatures are bytes, so the value
+// goes on the wire base64-encoded.
+var skipSignature = base64.StdEncoding.EncodeToString([]byte("skip_thought_signature_validator"))
 
 // localIDPrefix marks tool call IDs gollmiver made up because Gemini sent
 // none. They are not sent back.
