@@ -4,6 +4,16 @@ Gollmiver is an omni-provider Go SDK: one API for many LLM providers.
 It is a library, not a proxy. It does not cover everything yet. The long-term
 goal is feature parity with Python's litellm.
 
+## Slices
+
+1. **Chat.** Providers in priority order: OpenAI-compatible (the base),
+   OpenAI, Anthropic, Ollama, vLLM, OpenRouter, Gemini, Moonshot (Kimi).
+2. **Beyond chat.** Embeddings, images, audio, rerank.
+3. **Decisions.** Typed answers from a fixed set of options: OpenAI's
+   Decisions API and Jev-compatible APIs (Jev, Laya, Clef).
+
+Many quirks and compatibility details can be borrowed from litellm.
+
 ## Layout
 
 | Path | What |
