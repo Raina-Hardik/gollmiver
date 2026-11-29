@@ -77,7 +77,10 @@ func (k *Kit) Send(ctx context.Context, req gollmiver.Request, stream bool) (*ht
 		resp, err := k.post(ctx, body, stream)
 		if err != nil {
 			wire.Attempts = append(wire.Attempts, gollmiver.Attempt{Err: err.Error()})
-			return nil, wire, k.Fail(wire, 0, err)
+			e := k.Fail(wire, 0, err)
+			e.Wire.Attempts[len(e.Wire.Attempts)-1].Class = e.Class()
+			wire.Attempts[len(wire.Attempts)-1].Class = e.Class()
+			return nil, wire, e
 		}
 		if resp.StatusCode < 300 {
 			wire.Attempts = append(wire.Attempts, gollmiver.Attempt{StatusCode: resp.StatusCode})
@@ -142,6 +145,7 @@ func (k *Kit) httpError(resp *http.Response, wire *gollmiver.Wire) *gollmiver.Er
 	wire.Attempts = append(wire.Attempts, gollmiver.Attempt{
 		StatusCode: resp.StatusCode,
 		Err:        e.Message,
+		Class:      e.Class(),
 		RetryAfter: e.RetryAfter,
 	})
 	e.Wire = CloneWire(*wire)
