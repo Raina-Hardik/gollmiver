@@ -8,6 +8,11 @@
 // It speaks API version 2026-10-21, which rejects temperature and top_p on
 // every model, and requires max_tokens. Both surface as errors before
 // sending, unless fallback is on.
+//
+// Reasoning effort maps to output_config.effort; "none" turns thinking off
+// where the model allows it. On current models thinking text comes back
+// empty unless requested; set it with
+// Extra: {"thinking": {"type": "adaptive", "display": "summarized"}}.
 package anthropic
 
 import (
@@ -65,8 +70,8 @@ func New(cfg gollmiver.Config) (*Provider, error) {
 		Config: cfg,
 		Bulky:  []string{"messages", "tools", "system"},
 		Check:  check,
-		Encode: func(req gollmiver.Request, _ gollmiver.ModelSpec, stream bool) (map[string]any, error) {
-			return encode(req, stream)
+		Encode: func(req gollmiver.Request, spec gollmiver.ModelSpec, stream bool) (map[string]any, error) {
+			return encode(req, spec, stream)
 		},
 		NewRequest: func(ctx context.Context, body []byte, stream bool) (*http.Request, error) {
 			hr, err := driverkit.NewJSONRequest(ctx, base+"/v1/messages", body, stream)
@@ -131,6 +136,11 @@ func check(req gollmiver.Request) error {
 	}
 	if rf := req.ResponseFormat; rf != nil && rf.Schema == nil {
 		return fmt.Errorf("%w: JSON output without a schema", gollmiver.ErrUnsupported)
+	}
+	if r := req.Reasoning; r != nil && r.BudgetTokens != nil {
+		if b := *r.BudgetTokens; b < 1024 || b >= *req.MaxTokens {
+			return fmt.Errorf("%w: thinking budget %d must be at least 1024 and below max_tokens %d", gollmiver.ErrUnsupported, b, *req.MaxTokens)
+		}
 	}
 	return nil
 }

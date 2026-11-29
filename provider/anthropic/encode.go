@@ -11,7 +11,7 @@ import (
 
 // encode builds the request body. Only fields the caller set are included;
 // Extra is merged last.
-func encode(req gollmiver.Request, stream bool) (map[string]any, error) {
+func encode(req gollmiver.Request, spec gollmiver.ModelSpec, stream bool) (map[string]any, error) {
 	system, msgs, err := encodeMessages(req.Messages)
 	if err != nil {
 		return nil, err
@@ -62,11 +62,8 @@ func encode(req gollmiver.Request, stream bool) (map[string]any, error) {
 		outputConfig["format"] = map[string]any{"type": "json_schema", "schema": rf.Schema}
 	}
 	if r := req.Reasoning; r != nil {
-		if r.Effort != "" {
-			outputConfig["effort"] = r.Effort
-		}
-		if r.BudgetTokens != nil {
-			body["thinking"] = map[string]any{"type": "enabled", "budget_tokens": *r.BudgetTokens}
+		if err := encodeReasoning(r, spec, body, outputConfig); err != nil {
+			return nil, err
 		}
 	}
 	if len(outputConfig) > 0 {
@@ -79,6 +76,30 @@ func encode(req gollmiver.Request, stream bool) (map[string]any, error) {
 	return body, nil
 }
 
+// encodeReasoning maps effort and budget onto the model's reasoning style.
+func encodeReasoning(r *gollmiver.ReasoningConfig, spec gollmiver.ModelSpec, body, outputConfig map[string]any) error {
+	style := spec.ReasoningStyle
+	switch {
+	case r.Effort == "none":
+		if style == "always" {
+			return fmt.Errorf("%w: this model cannot turn thinking off", gollmiver.ErrUnsupported)
+		}
+		body["thinking"] = map[string]any{"type": "disabled"}
+	case r.Effort != "":
+		if style == "budget" && len(spec.ReasoningEfforts) == 0 {
+			return fmt.Errorf("%w: reasoning effort on a budget-only model; set BudgetTokens", gollmiver.ErrUnsupported)
+		}
+		outputConfig["effort"] = r.Effort
+	}
+	if r.BudgetTokens != nil {
+		if style != "budget" && style != "adaptive+budget" {
+			return fmt.Errorf("%w: thinking budget on an adaptive-only model; use reasoning effort", gollmiver.ErrUnsupported)
+		}
+		body["thinking"] = map[string]any{"type": "enabled", "budget_tokens": *r.BudgetTokens}
+	}
+	return nil
+}
+
 // encodeMessages splits leading system messages into the system field and
 // converts the rest. Tool results become tool_result blocks in a user
 // message; consecutive user and tool messages share one user message.
@@ -86,7 +107,9 @@ func encodeMessages(in []gollmiver.Message) (system any, out []map[string]any, e
 	i := 0
 	var sys []map[string]any
 	for ; i < len(in) && in[i].Role == gollmiver.RoleSystem; i++ {
-		sys = append(sys, map[string]any{"type": "text", "text": in[i].Text()})
+		if t := in[i].Text(); t != "" { // empty system text is a 400
+			sys = append(sys, map[string]any{"type": "text", "text": t})
+		}
 	}
 	switch len(sys) {
 	case 0:
@@ -115,6 +138,9 @@ func encodeMessages(in []gollmiver.Message) (system any, out []map[string]any, e
 		default:
 			return nil, nil, fmt.Errorf("message %d: %w: role %q", i, gollmiver.ErrUnsupported, m.Role)
 		}
+		if len(blocks) == 0 {
+			return nil, nil, fmt.Errorf("message %d: %w: a message with no content", i, gollmiver.ErrUnsupported)
+		}
 		if n := len(out); role == "user" && n > 0 && out[n-1]["role"] == "user" {
 			prev := out[n-1]["content"].([]map[string]any)
 			out[n-1]["content"] = append(prev, blocks...)
@@ -130,6 +156,9 @@ func encodeParts(role gollmiver.Role, parts []gollmiver.Part) ([]map[string]any,
 	for _, part := range parts {
 		switch pt := part.(type) {
 		case gollmiver.TextPart:
+			if pt.Text == "" {
+				continue // empty text blocks are a 400
+			}
 			blocks = append(blocks, map[string]any{"type": "text", "text": pt.Text})
 		case gollmiver.ImagePart:
 			var src map[string]any

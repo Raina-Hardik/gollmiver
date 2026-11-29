@@ -1,6 +1,13 @@
-# Anthropic Messages API, version 2026-10-21. That version rejects
-# temperature and top_p on every model, and the API has no seed. max_tokens
-# is required; with fallback on, it is filled with the model's maximum.
+# Anthropic Messages API, version 2026-10-21. Sources: Anthropic's docs and
+# Models API, live recordings, and litellm's model data.
+#
+# - Version 2026-10-21 rejects temperature and top_p on every model; the
+#   API has no seed. max_tokens is required; under fallback it is filled
+#   with the model's maximum.
+# - reasoning_style: "budget" (thinking via budget_tokens only),
+#   "adaptive+budget" (4.6: effort, or a legacy budget), "adaptive" (effort
+#   only), "always" (thinking cannot be turned off).
+# - Mid-conversation system messages need 4.8 or the 5 family (not Sonnet 5).
 
 [anthropic."*"]
 streaming = true
@@ -9,29 +16,72 @@ vision = true
 reasoning = true
 structured_output = "strict"
 max_output_tokens = 128000
-quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens"]
+reasoning_style = "adaptive"
+reasoning_efforts = ["none", "low", "medium", "high", "xhigh", "max"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-thinking-budget"]
 
 [anthropic."claude-haiku-4-5*"]
 max_output_tokens = 64000
+reasoning_style = "budget"
+reasoning_efforts = []
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-mid-system"]
+
+[anthropic."claude-sonnet-4-5*"]
+max_output_tokens = 64000
+reasoning_style = "budget"
+reasoning_efforts = []
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-mid-system"]
 
 [anthropic."claude-opus-4-5*"]
 max_output_tokens = 64000
+reasoning_style = "budget"
+reasoning_efforts = ["low", "medium", "high"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-mid-system"]
 
-# These reject forced tool choice (any, tool).
+[anthropic."claude-opus-4-6*"]
+reasoning_style = "adaptive+budget"
+reasoning_efforts = ["none", "low", "medium", "high", "max"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-mid-system"]
+
+[anthropic."claude-sonnet-4-6*"]
+reasoning_style = "adaptive+budget"
+reasoning_efforts = ["none", "low", "medium", "high", "max"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-mid-system"]
+
+[anthropic."claude-opus-4-7*"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-thinking-budget", "anthropic-no-mid-system"]
+
+[anthropic."claude-sonnet-5"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-thinking-budget", "anthropic-no-mid-system"]
+
+# Thinking always on: "none" is not an effort these accept.
+[anthropic."claude-fable-5*"]
+reasoning_style = "always"
+reasoning_efforts = ["low", "medium", "high", "xhigh", "max"]
+
+[anthropic."claude-mythos-5*"]
+reasoning_style = "always"
+reasoning_efforts = ["low", "medium", "high", "xhigh", "max"]
+
+# These also reject forced tool choice (any, tool).
 [anthropic."claude-fable-5-1*"]
-quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-thinking-budget", "no-forced-tool-choice"]
 
 [anthropic."claude-fable-5-2*"]
-quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-thinking-budget", "no-forced-tool-choice"]
 
 [anthropic."claude-mythos-5-1*"]
-quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-thinking-budget", "no-forced-tool-choice"]
 
 [anthropic."claude-mythos-5-2*"]
-quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-thinking-budget", "no-forced-tool-choice"]
 
 [anthropic."claude-opus-5-5*"]
-quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
+reasoning_style = "always"
+reasoning_efforts = ["low", "medium", "high", "xhigh", "max"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-thinking-budget", "no-forced-tool-choice"]
 
 [anthropic."claude-sonnet-5-5*"]
-quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "no-forced-tool-choice"]
+reasoning_style = "always"
+reasoning_efforts = ["low", "medium", "high", "xhigh", "max"]
+quirks = ["no-temperature", "no-top-p", "no-seed", "default-max-tokens", "anthropic-no-thinking-budget", "no-forced-tool-choice"]
