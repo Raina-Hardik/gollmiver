@@ -1,0 +1,12 @@
+# Moonshot (Kimi). Probed against the live API (2026-11-30): kimi models
+# accept temperature only at 1 and top_p only at 0.95, so both are dropped
+# under fallback. JSON output (json_schema or json_object) is accepted
+# but not enforced: replies came back wrapped in markdown fences.
+
+[moonshot."*"]
+streaming = true
+tools = true
+seed = true
+reasoning = true
+structured_output = "schema"
+quirks = ["no-temperature", "no-top-p"]
