@@ -436,3 +436,23 @@ func TestGeminiMatrix(t *testing.T) {
 		t.Errorf("gemini-4-neon spec = %+v", s)
 	}
 }
+
+func TestEmbed(t *testing.T) {
+	s, url := serve(t, "embed.json", 200)
+	e, err := gollmiver.NewEmbedder(gollmiver.Config{Driver: gemini.Name, BaseURL: url, Model: "gemini-embedding-001", APIKey: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.Embed(context.Background(), gollmiver.EmbedRequest{Inputs: []string{"a", "b"}, Dimensions: new(3)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Vectors) != 2 || r.Vectors[1][2] != -0.6 {
+		t.Errorf("vectors = %v", r.Vectors)
+	}
+	reqs := s.body["requests"].([]any)
+	first := reqs[0].(map[string]any)
+	if s.path != "/v1beta/models/gemini-embedding-001:batchEmbedContents" || first["model"] != "models/gemini-embedding-001" || first["outputDimensionality"] != 3.0 {
+		t.Errorf("path %s, request %v", s.path, first)
+	}
+}

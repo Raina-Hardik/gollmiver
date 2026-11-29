@@ -30,6 +30,9 @@ func init() {
 	gollmiver.Register(Name, func(cfg gollmiver.Config) (gollmiver.Provider, error) {
 		return New(cfg)
 	})
+	gollmiver.RegisterEmbedder(Name, func(cfg gollmiver.Config) (gollmiver.Embedder, error) {
+		return openaicompat.NewEmbedder(cfg, Dialect)
+	})
 }
 
 // Dialect is Ollama's dialect of the compatible API.
