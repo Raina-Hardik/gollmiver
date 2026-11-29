@@ -72,6 +72,11 @@ type Adjustment struct {
 type Attempt struct {
 	StatusCode int           `json:"status_code,omitempty"` // 0 if no response
 	Err        string        `json:"error,omitempty"`
+	Class      ErrorClass    `json:"class,omitempty"`       // set on failed attempts
 	RetryAfter time.Duration `json:"retry_after,omitempty"` // as the provider asked
 	Wait       time.Duration `json:"wait,omitempty"`        // waited before the next attempt
+
+	// Interrupted means the wait before the next attempt was cut short
+	// because the context ended.
+	Interrupted bool `json:"interrupted,omitempty"`
 }
