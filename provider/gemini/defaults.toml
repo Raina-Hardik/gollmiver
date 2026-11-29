@@ -1,6 +1,10 @@
 # Gemini API (generateContent). JSON schemas go in responseJsonSchema;
 # declared "schema" rather than "strict" to be conservative. Not yet
 # recorded against the live API.
+#
+# Reasoning: Gemini 3 and later take named thinking levels and cannot turn
+# thinking off; Gemini 2.5 takes a token budget (0 turns it off on Flash).
+
 [gemini."*"]
 streaming = true
 tools = true
@@ -8,3 +12,7 @@ vision = true
 seed = true
 reasoning = true
 structured_output = "schema"
+reasoning_style = "level"
+
+[gemini."gemini-2.5*"]
+reasoning_style = "budget"

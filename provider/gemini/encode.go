@@ -15,7 +15,7 @@ import (
 // encode builds the request body. "model" is included for the URL and
 // removed before sending. Only fields the caller set are included; Extra is
 // merged last.
-func encode(req gollmiver.Request) (map[string]any, error) {
+func encode(req gollmiver.Request, spec gollmiver.ModelSpec) (map[string]any, error) {
 	system, contents, err := encodeContents(req.Messages)
 	if err != nil {
 		return nil, err
@@ -78,17 +78,11 @@ func encode(req gollmiver.Request) (map[string]any, error) {
 		}
 	}
 	if r := req.Reasoning; r != nil {
-		tc := map[string]any{}
-		switch {
-		case r.Effort == "none":
-			tc["thinkingBudget"] = 0
-		case r.Effort != "":
-			tc["thinkingLevel"] = strings.ToUpper(r.Effort)
+		tc, err := thinkingConfig(r, spec)
+		if err != nil {
+			return nil, err
 		}
-		if r.BudgetTokens != nil {
-			tc["thinkingBudget"] = *r.BudgetTokens
-		}
-		if len(tc) > 0 {
+		if tc != nil {
 			gen["thinkingConfig"] = tc
 		}
 	}
@@ -158,6 +152,30 @@ func encodeContents(in []gollmiver.Message) (system map[string]any, out []map[st
 	return system, out, nil
 }
 
+// thinkingConfig maps reasoning settings to the model's style: named
+// levels (Gemini 3 and later) or a token budget (Gemini 2.5). Gemini
+// rejects a request that sets both.
+func thinkingConfig(r *gollmiver.ReasoningConfig, spec gollmiver.ModelSpec) (map[string]any, error) {
+	if r.BudgetTokens != nil && r.Effort != "" {
+		return nil, fmt.Errorf("%w: Gemini takes a reasoning effort or a budget, not both", gollmiver.ErrUnsupported)
+	}
+	switch {
+	case r.BudgetTokens != nil:
+		return map[string]any{"thinkingBudget": *r.BudgetTokens}, nil
+	case r.Effort == "":
+		return nil, nil
+	case spec.ReasoningStyle == "budget":
+		if r.Effort == "none" {
+			return map[string]any{"thinkingBudget": 0}, nil
+		}
+		return nil, fmt.Errorf("%w: effort %q on a budget-based model; set BudgetTokens", gollmiver.ErrUnsupported, r.Effort)
+	case r.Effort == "none":
+		return nil, fmt.Errorf("%w: this model cannot turn thinking off; the lowest effort is \"minimal\"", gollmiver.ErrUnsupported)
+	default:
+		return map[string]any{"thinkingLevel": strings.ToUpper(r.Effort)}, nil
+	}
+}
+
 // toolResponse wraps a tool's output as the object Gemini expects: a JSON
 // object as is, anything else under "result".
 func toolResponse(text string) any {
@@ -171,7 +189,19 @@ func toolResponse(text string) any {
 func encodeParts(m gollmiver.Message) ([]map[string]any, error) {
 	parts := []map[string]any{}
 	pendingSig := "" // a text signature, carried to the next text part
+	flush := func() {
+		if pendingSig != "" {
+			parts = append(parts, map[string]any{"text": "", "thoughtSignature": pendingSig})
+			pendingSig = ""
+		}
+	}
+	firstCall := true
 	for _, part := range m.Parts {
+		if _, text := part.(gollmiver.TextPart); !text {
+			if r, ok := part.(gollmiver.ReasoningPart); !ok || r.Text != "" || r.Driver != Name {
+				flush()
+			}
+		}
 		switch pt := part.(type) {
 		case gollmiver.TextPart:
 			p := map[string]any{"text": pt.Text}
@@ -181,7 +211,11 @@ func encodeParts(m gollmiver.Message) ([]map[string]any, error) {
 			parts = append(parts, p)
 		case gollmiver.ImagePart:
 			if pt.URL != "" {
-				parts = append(parts, map[string]any{"fileData": map[string]any{"mimeType": pt.MediaType, "fileUri": pt.URL}})
+				fd := map[string]any{"fileUri": pt.URL}
+				if pt.MediaType != "" {
+					fd["mimeType"] = pt.MediaType
+				}
+				parts = append(parts, map[string]any{"fileData": fd})
 				continue
 			}
 			if pt.MediaType == "" {
@@ -217,20 +251,28 @@ func encodeParts(m gollmiver.Message) ([]map[string]any, error) {
 				fc["id"] = pt.ID
 			}
 			p := map[string]any{"functionCall": fc}
-			if pt.Signature != "" {
+			switch {
+			case pt.Signature != "":
 				p["thoughtSignature"] = pt.Signature
+			case firstCall:
+				// Gemini 3 and later require a signature on the first call
+				// of a turn. History from another provider has none; this
+				// documented placeholder skips the check.
+				p["thoughtSignature"] = skipSignature
 			}
+			firstCall = false
 			parts = append(parts, p)
 		default:
 			return nil, fmt.Errorf("%w: part type %T", gollmiver.ErrUnsupported, part)
 		}
 	}
-	if pendingSig != "" {
-		// A signature with no text after it goes back on an empty text part.
-		parts = append(parts, map[string]any{"text": "", "thoughtSignature": pendingSig})
-	}
+	flush() // a signature with no text after it goes back on an empty text part
 	return parts, nil
 }
+
+// skipSignature is Gemini's documented placeholder for a function call
+// whose thought signature is unknown.
+const skipSignature = "skip_thought_signature_validator"
 
 // localIDPrefix marks tool call IDs gollmiver made up because Gemini sent
 // none. They are not sent back.

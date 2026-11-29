@@ -3,7 +3,7 @@
 //
 //	import _ "github.com/agnisys/gollmiver/provider/gemini"
 //
-//	p, err := gollmiver.New(gollmiver.Config{Driver: "gemini", Model: "gemini-3-flash", APIKey: key})
+//	p, err := gollmiver.New(gollmiver.Config{Driver: "gemini", Model: "gemini-3.6-flash", APIKey: key})
 //
 // Thought signatures on function calls and text are kept and sent back
 // unchanged, which Gemini requires for multi-turn tool use.
@@ -59,8 +59,8 @@ func New(cfg gollmiver.Config) (*Provider, error) {
 		Driver: Name,
 		Config: cfg,
 		Bulky:  []string{"contents", "tools", "systemInstruction"},
-		Encode: func(req gollmiver.Request, _ gollmiver.ModelSpec, _ bool) (map[string]any, error) {
-			return encode(req)
+		Encode: func(req gollmiver.Request, spec gollmiver.ModelSpec, _ bool) (map[string]any, error) {
+			return encode(req, spec)
 		},
 		NewRequest: func(ctx context.Context, body []byte, stream bool) (*http.Request, error) {
 			// The model goes in the URL; take it from the body we built.

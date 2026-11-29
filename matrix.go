@@ -26,6 +26,11 @@ type ModelSpec struct {
 	// request sets none, if known.
 	DefaultEffort string
 
+	// ReasoningStyle says how a driver expresses reasoning effort when a
+	// provider has more than one way: "level" (named levels) or "budget"
+	// (a token budget). Empty means the driver's default.
+	ReasoningStyle string
+
 	// Quirks names the quirks applied to this model's requests, in order.
 	Quirks []string
 }
@@ -64,6 +69,7 @@ type specEntry struct {
 	MaxTemperature   *float64          `toml:"max_temperature"`
 	MaxOutputTokens  *int              `toml:"max_output_tokens"`
 	DefaultEffort    *string           `toml:"default_effort"`
+	ReasoningStyle   *string           `toml:"reasoning_style"`
 	Quirks           *[]string         `toml:"quirks"`
 }
 
@@ -153,6 +159,7 @@ func (e specEntry) applyTo(s *ModelSpec) {
 	set(&s.StructuredOutput, e.StructuredOutput)
 	set(&s.MaxOutputTokens, e.MaxOutputTokens)
 	set(&s.DefaultEffort, e.DefaultEffort)
+	set(&s.ReasoningStyle, e.ReasoningStyle)
 	if e.MaxTemperature != nil {
 		s.MaxTemperature = new(*e.MaxTemperature)
 	}

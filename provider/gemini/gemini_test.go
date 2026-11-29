@@ -254,3 +254,121 @@ var suite = conformance.Suite{
 }
 
 func TestRecord(t *testing.T) { suite.Record(t) }
+
+func reasoningBody(t *testing.T, model string, r *gollmiver.ReasoningConfig) (map[string]any, error) {
+	t.Helper()
+	s, url := serve(t, "complete.json", 200)
+	p, err := gemini.New(gollmiver.Config{BaseURL: url, Model: model})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := ask()
+	req.Reasoning = r
+	_, err = p.Complete(context.Background(), req)
+	if s.body == nil {
+		return nil, err
+	}
+	return s.body["generationConfig"].(map[string]any)["thinkingConfig"].(map[string]any), err
+}
+
+func TestReasoningStyles(t *testing.T) {
+	if _, err := reasoningBody(t, "gemini-3.6-flash", &gollmiver.ReasoningConfig{Effort: "low", BudgetTokens: new(100)}); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("effort and budget together: err = %v", err)
+	}
+	if _, err := reasoningBody(t, "gemini-3.6-flash", &gollmiver.ReasoningConfig{Effort: "none"}); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("none on a level model: err = %v", err)
+	}
+	if tc, err := reasoningBody(t, "gemini-2.5-flash", &gollmiver.ReasoningConfig{Effort: "none"}); err != nil || tc["thinkingBudget"] != 0.0 {
+		t.Errorf("none on 2.5: %v %v", tc, err)
+	}
+	if _, err := reasoningBody(t, "gemini-2.5-pro", &gollmiver.ReasoningConfig{Effort: "high"}); !errors.Is(err, gollmiver.ErrUnsupported) {
+		t.Errorf("effort level on a budget model: err = %v", err)
+	}
+	if tc, err := reasoningBody(t, "gemini-2.5-pro", &gollmiver.ReasoningConfig{BudgetTokens: new(2048)}); err != nil || tc["thinkingBudget"] != 2048.0 {
+		t.Errorf("budget on 2.5: %v %v", tc, err)
+	}
+}
+
+func TestUnsignedCallGetsPlaceholder(t *testing.T) {
+	s, url := serve(t, "complete.json", 200)
+	req := ask()
+	req.Messages = append(req.Messages,
+		gollmiver.Message{Role: gollmiver.RoleAssistant, Parts: []gollmiver.Part{
+			gollmiver.ToolCall{ID: "call_1", Name: "a"},
+			gollmiver.ToolCall{ID: "call_2", Name: "b"},
+		}},
+		gollmiver.ToolResult("call_1", "x"), gollmiver.ToolResult("call_2", "y"))
+	if _, err := provider(t, url).Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	parts := s.body["contents"].([]any)[1].(map[string]any)["parts"].([]any)
+	if parts[0].(map[string]any)["thoughtSignature"] != "skip_thought_signature_validator" || parts[1].(map[string]any)["thoughtSignature"] != nil {
+		t.Errorf("parts = %v", parts)
+	}
+	results := s.body["contents"].([]any)[2].(map[string]any)["parts"].([]any)
+	if len(results) != 2 {
+		t.Errorf("tool results should share one user turn: %v", results)
+	}
+}
+
+func TestSignatureBeforeCallKeepsOrder(t *testing.T) {
+	s, url := serve(t, "complete.json", 200)
+	req := ask()
+	req.Messages = append(req.Messages, gollmiver.Message{Role: gollmiver.RoleAssistant, Parts: []gollmiver.Part{
+		gollmiver.ReasoningPart{Driver: gemini.Name, Signature: "sig-first"},
+		gollmiver.ToolCall{ID: "call_1", Name: "a", Signature: "sig-call"},
+	}}, gollmiver.ToolResult("call_1", "x"))
+	if _, err := provider(t, url).Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	parts := s.body["contents"].([]any)[1].(map[string]any)["parts"].([]any)
+	if len(parts) != 2 || parts[0].(map[string]any)["thoughtSignature"] != "sig-first" || parts[1].(map[string]any)["functionCall"] == nil {
+		t.Errorf("parts = %v", parts)
+	}
+}
+
+func TestGemini3CallIDs(t *testing.T) {
+	s, url := serve(t, "tools_ids.json", 200)
+	p := provider(t, url)
+	req := ask()
+	req.Tools = []gollmiver.Tool{{Name: "get_weather"}}
+	r, err := p.Complete(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := r.Message.ToolCalls()
+	if calls[0].ID != "abc1" || calls[1].ID != "abc2" {
+		t.Fatalf("calls = %+v", calls)
+	}
+	req.Messages = append(req.Messages, r.Message, gollmiver.ToolResult("abc1", `{"temp": 18}`), gollmiver.ToolResult("abc2", `{"temp": 24}`))
+	if _, err := p.Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	results := s.body["contents"].([]any)[2].(map[string]any)["parts"].([]any)
+	fr := results[1].(map[string]any)["functionResponse"].(map[string]any)
+	if fr["id"] != "abc2" || fr["name"] != "get_weather" || fr["response"].(map[string]any)["temp"] != 24.0 {
+		t.Errorf("functionResponse = %v", fr)
+	}
+}
+
+func TestStreamTrailingSignature(t *testing.T) {
+	_, streamURL := serve(t, "stream_signed.sse", 200)
+	r, err := gollmiver.Collect(provider(t, streamURL).Stream(context.Background(), ask()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Text() != "Paris is the capital." {
+		t.Errorf("text = %q", r.Text())
+	}
+	req := ask()
+	req.Messages = append(req.Messages, r.Message, gollmiver.User("thanks"))
+	s, url := serve(t, "complete.json", 200)
+	if _, err := provider(t, url).Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	parts := s.body["contents"].([]any)[1].(map[string]any)["parts"].([]any)
+	last := parts[len(parts)-1].(map[string]any)
+	if last["thoughtSignature"] != "dHJhaWxpbmc=" {
+		t.Errorf("trailing signature lost: %v", parts)
+	}
+}

@@ -51,10 +51,11 @@ type part struct {
 
 // accumulator builds one reply from a full response or from stream chunks.
 type accumulator struct {
-	parts  []gollmiver.Part
-	finish string
-	model  string
-	usage  gollmiver.Usage
+	parts   []gollmiver.Part
+	finish  string
+	blocked bool // the prompt itself was blocked
+	model   string
+	usage   gollmiver.Usage
 }
 
 // add folds in a response or a stream chunk. It returns what the chunk
@@ -71,7 +72,7 @@ func (a *accumulator) add(r response) (text, reasoning string, calls []gollmiver
 		}
 	}
 	if pf := r.PromptFeedback; pf != nil && pf.BlockReason != "" && len(r.Candidates) == 0 {
-		a.finish = "SAFETY"
+		a.finish, a.blocked = pf.BlockReason, true
 	}
 	if len(r.Candidates) == 0 {
 		return
@@ -126,7 +127,8 @@ func (a *accumulator) appendText(t string) {
 // part, keeping the signature when it arrives.
 func (a *accumulator) appendReasoning(t, sig string) {
 	if n := len(a.parts); n > 0 {
-		if last, ok := a.parts[n-1].(gollmiver.ReasoningPart); ok && last.Signature == "" {
+		// Never merge across a signature: signed parts stay as they came.
+		if last, ok := a.parts[n-1].(gollmiver.ReasoningPart); ok && last.Signature == "" && last.Text != "" {
 			last.Text += t
 			last.Signature = sig
 			a.parts[n-1] = last
@@ -139,6 +141,9 @@ func (a *accumulator) appendReasoning(t, sig string) {
 func (a *accumulator) response() *gollmiver.Response {
 	msg := gollmiver.Message{Role: gollmiver.RoleAssistant, Parts: a.parts}
 	finish := finishReason(a.finish)
+	if a.blocked {
+		finish = gollmiver.FinishContentFilter
+	}
 	if finish == gollmiver.FinishStop && len(msg.ToolCalls()) > 0 {
 		finish = gollmiver.FinishToolCalls
 	}
@@ -155,7 +160,7 @@ func finishReason(s string) gollmiver.FinishReason {
 	switch s {
 	case "STOP":
 		return gollmiver.FinishStop
-	case "MAX_TOKENS":
+	case "MAX_TOKENS", "CONTINUATION":
 		return gollmiver.FinishLength
 	case "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII",
 		"IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION":
