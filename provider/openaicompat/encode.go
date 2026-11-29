@@ -1,0 +1,261 @@
+package openaicompat
+
+import (
+	"encoding/base64"
+	"fmt"
+	"maps"
+
+	"github.com/agnisys/gollmiver"
+)
+
+// encode builds the request body. Only fields the caller set are included;
+// Extra is merged last.
+func (p *Provider) encode(req gollmiver.Request, stream bool) (map[string]any, error) {
+	msgs := make([]map[string]any, 0, len(req.Messages))
+	for i, m := range req.Messages {
+		wm, err := p.encodeMessage(m)
+		if err != nil {
+			return nil, fmt.Errorf("message %d: %w", i, err)
+		}
+		msgs = append(msgs, wm)
+	}
+	body := map[string]any{"model": req.Model, "messages": msgs}
+
+	if len(req.Tools) > 0 {
+		tools := make([]map[string]any, len(req.Tools))
+		for i, t := range req.Tools {
+			fn := map[string]any{"name": t.Name}
+			if t.Description != "" {
+				fn["description"] = t.Description
+			}
+			if t.Parameters != nil {
+				fn["parameters"] = t.Parameters
+			}
+			tools[i] = map[string]any{"type": "function", "function": fn}
+		}
+		body["tools"] = tools
+	}
+	if tc := req.ToolChoice; tc != nil {
+		switch tc.Mode {
+		case gollmiver.ToolChoiceAuto, gollmiver.ToolChoiceNone, gollmiver.ToolChoiceRequired:
+			body["tool_choice"] = string(tc.Mode)
+		case gollmiver.ToolChoiceTool:
+			body["tool_choice"] = map[string]any{"type": "function", "function": map[string]any{"name": tc.Name}}
+		default:
+			return nil, fmt.Errorf("%w: tool choice mode %q", gollmiver.ErrUnsupported, tc.Mode)
+		}
+	}
+	if req.Temperature != nil {
+		body["temperature"] = *req.Temperature
+	}
+	if req.TopP != nil {
+		body["top_p"] = *req.TopP
+	}
+	if req.MaxTokens != nil {
+		body["max_tokens"] = *req.MaxTokens
+	}
+	if req.Seed != nil {
+		body["seed"] = *req.Seed
+	}
+	if req.Stop != nil {
+		body["stop"] = req.Stop
+	}
+	if rf := req.ResponseFormat; rf != nil {
+		if rf.Schema == nil {
+			body["response_format"] = map[string]any{"type": "json_object"}
+		} else {
+			js := map[string]any{"name": cmpOr(rf.Name, "response"), "schema": rf.Schema}
+			if rf.Strict {
+				js["strict"] = true
+			}
+			body["response_format"] = map[string]any{"type": "json_schema", "json_schema": js}
+		}
+	}
+	if r := req.Reasoning; r != nil {
+		if r.BudgetTokens != nil {
+			return nil, fmt.Errorf("%w: reasoning budget tokens", gollmiver.ErrUnsupported)
+		}
+		if r.Effort != "" {
+			body["reasoning_effort"] = r.Effort
+		}
+	}
+	if stream {
+		body["stream"] = true
+		if !p.dialect.NoStreamUsage {
+			body["stream_options"] = map[string]any{"include_usage": true}
+		}
+	}
+	maps.Copy(body, req.Extra)
+	return body, nil
+}
+
+func (p *Provider) encodeMessage(m gollmiver.Message) (map[string]any, error) {
+	wm := map[string]any{"role": string(m.Role)}
+	if m.Name != "" {
+		wm["name"] = m.Name
+	}
+	if m.ToolCallID != "" {
+		wm["tool_call_id"] = m.ToolCallID
+	}
+
+	var parts []map[string]any
+	var text, reasoning string
+	onlyText := true
+	for _, part := range m.Parts {
+		switch pt := part.(type) {
+		case gollmiver.TextPart:
+			text += pt.Text
+			parts = append(parts, map[string]any{"type": "text", "text": pt.Text})
+		case gollmiver.ImagePart:
+			url := pt.URL
+			if url == "" {
+				if pt.MediaType == "" {
+					return nil, fmt.Errorf("image has data but no media type")
+				}
+				url = "data:" + pt.MediaType + ";base64," + base64.StdEncoding.EncodeToString(pt.Data)
+			}
+			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
+			onlyText = false
+		case gollmiver.ReasoningPart:
+			// Reasoning goes back only to the driver that produced it, and
+			// only if this provider wants it.
+			if p.dialect.SendReasoning && pt.Driver == p.dialect.Driver {
+				reasoning += pt.Text
+			}
+		default:
+			return nil, fmt.Errorf("%w: part type %T", gollmiver.ErrUnsupported, part)
+		}
+	}
+	switch {
+	case onlyText && len(parts) > 0:
+		wm["content"] = text
+	case len(parts) > 0:
+		wm["content"] = parts
+	case len(m.ToolCalls) == 0:
+		wm["content"] = ""
+	}
+	if reasoning != "" {
+		wm["reasoning_content"] = reasoning
+	}
+
+	if len(m.ToolCalls) > 0 {
+		calls := make([]map[string]any, len(m.ToolCalls))
+		for i, c := range m.ToolCalls {
+			calls[i] = map[string]any{
+				"id":       c.ID,
+				"type":     "function",
+				"function": map[string]any{"name": c.Name, "arguments": c.Arguments},
+			}
+		}
+		wm["tool_calls"] = calls
+	}
+	return wm, nil
+}
+
+// Reply shapes.
+
+type chatResponse struct {
+	Model   string    `json:"model"`
+	Choices []choice  `json:"choices"`
+	Usage   *usage    `json:"usage"`
+	Error   *apiError `json:"error"`
+}
+
+type choice struct {
+	Index        int     `json:"index"`
+	Message      wireMsg `json:"message"`
+	Delta        wireMsg `json:"delta"`
+	FinishReason string  `json:"finish_reason"`
+}
+
+type wireMsg struct {
+	Content          *string    `json:"content"`
+	ReasoningContent string     `json:"reasoning_content"`
+	Reasoning        string     `json:"reasoning"`
+	ToolCalls        []wireCall `json:"tool_calls"`
+}
+
+type wireCall struct {
+	Index    int    `json:"index"`
+	ID       string `json:"id"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
+type usage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	TotalTokens      int `json:"total_tokens"`
+	PromptDetails    struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+	CompletionDetails struct {
+		ReasoningTokens int `json:"reasoning_tokens"`
+	} `json:"completion_tokens_details"`
+}
+
+func (u *usage) toUsage() gollmiver.Usage {
+	if u == nil {
+		return gollmiver.Usage{}
+	}
+	return gollmiver.Usage{
+		InputTokens:     u.PromptTokens,
+		OutputTokens:    u.CompletionTokens,
+		TotalTokens:     u.TotalTokens,
+		CacheReadTokens: u.PromptDetails.CachedTokens,
+		ReasoningTokens: u.CompletionDetails.ReasoningTokens,
+	}
+}
+
+func (p *Provider) decode(r chatResponse) (*gollmiver.Response, error) {
+	if len(r.Choices) == 0 {
+		return nil, errNoChoices
+	}
+	c := r.Choices[0]
+	var text string
+	if c.Message.Content != nil {
+		text = *c.Message.Content
+	}
+	calls := make([]gollmiver.ToolCall, len(c.Message.ToolCalls))
+	for i, tc := range c.Message.ToolCalls {
+		calls[i] = gollmiver.ToolCall{ID: tc.ID, Name: tc.Function.Name, Arguments: tc.Function.Arguments}
+	}
+	return p.response(r.Model, text, cmpOr(c.Message.ReasoningContent, c.Message.Reasoning), calls, c.FinishReason, r.Usage), nil
+}
+
+func (p *Provider) response(model, text, reasoning string, calls []gollmiver.ToolCall, finish string, u *usage) *gollmiver.Response {
+	msg := gollmiver.Message{Role: gollmiver.RoleAssistant}
+	if reasoning != "" {
+		msg.Parts = append(msg.Parts, gollmiver.ReasoningPart{Driver: p.dialect.Driver, Text: reasoning})
+	}
+	if text != "" {
+		msg.Parts = append(msg.Parts, gollmiver.TextPart{Text: text})
+	}
+	if len(calls) > 0 {
+		msg.ToolCalls = calls
+	}
+	return &gollmiver.Response{
+		Message:         msg,
+		FinishReason:    finishReason(finish),
+		RawFinishReason: finish,
+		Usage:           u.toUsage(),
+		Model:           model,
+	}
+}
+
+func finishReason(s string) gollmiver.FinishReason {
+	switch s {
+	case "stop", "end_turn", "stop_sequence":
+		return gollmiver.FinishStop
+	case "length", "max_tokens":
+		return gollmiver.FinishLength
+	case "tool_calls", "function_call":
+		return gollmiver.FinishToolCalls
+	case "content_filter":
+		return gollmiver.FinishContentFilter
+	default:
+		return gollmiver.FinishOther
+	}
+}

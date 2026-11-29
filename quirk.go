@@ -85,9 +85,11 @@ func stamp(name string, adj []Adjustment) []Adjustment {
 	return adj
 }
 
+// warn logs each adjustment. A nil logger means slog.Default(), so
+// warnings are never lost by accident.
 func warn(log *slog.Logger, adj []Adjustment) {
 	if log == nil {
-		return
+		log = slog.Default()
 	}
 	for _, a := range adj {
 		log.LogAttrs(context.Background(), slog.LevelWarn, "gollmiver: fallback changed the request",
