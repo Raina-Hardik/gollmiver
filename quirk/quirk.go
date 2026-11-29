@@ -25,6 +25,16 @@ func init() {
 		Before:   drop("seed", func(r *gollmiver.Request) **int64 { return &r.Seed }),
 	})
 	gollmiver.RegisterQuirk(gollmiver.Quirk{
+		Name:     "no-stop",
+		Fallback: true,
+		Before:   dropStop,
+	})
+	gollmiver.RegisterQuirk(gollmiver.Quirk{
+		Name:     "sampling-needs-effort-none",
+		Fallback: true,
+		Before:   samplingNeedsEffortNone,
+	})
+	gollmiver.RegisterQuirk(gollmiver.Quirk{
 		Name:     "clamp-temperature",
 		Fallback: true,
 		Before:   clampTemperature,
@@ -76,4 +86,38 @@ func defaultMaxTokens(req *gollmiver.Request, spec gollmiver.ModelSpec) []gollmi
 		To:     spec.MaxOutputTokens,
 		Reason: "the provider requires max_tokens; used the model's maximum",
 	}}
+}
+
+// dropStop removes stop sequences the model rejects.
+func dropStop(req *gollmiver.Request, _ gollmiver.ModelSpec) []gollmiver.Adjustment {
+	if req.Stop == nil {
+		return nil
+	}
+	from := req.Stop
+	req.Stop = nil
+	return []gollmiver.Adjustment{{Param: "stop", From: from, Reason: "the model rejects stop"}}
+}
+
+// samplingNeedsEffortNone drops temperature and top_p unless the effective
+// reasoning effort is "none", for models that accept sampling params only
+// without reasoning.
+func samplingNeedsEffortNone(req *gollmiver.Request, spec gollmiver.ModelSpec) []gollmiver.Adjustment {
+	effort := spec.DefaultEffort
+	if req.Reasoning != nil && req.Reasoning.Effort != "" {
+		effort = req.Reasoning.Effort
+	}
+	if effort == "none" {
+		return nil
+	}
+	reason := "the model accepts it only with reasoning effort none"
+	var adj []gollmiver.Adjustment
+	if req.Temperature != nil {
+		adj = append(adj, gollmiver.Adjustment{Param: "temperature", From: *req.Temperature, Reason: reason})
+		req.Temperature = nil
+	}
+	if req.TopP != nil {
+		adj = append(adj, gollmiver.Adjustment{Param: "top_p", From: *req.TopP, Reason: reason})
+		req.TopP = nil
+	}
+	return adj
 }
