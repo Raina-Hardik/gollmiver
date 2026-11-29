@@ -4,4 +4,6 @@
 streaming = true
 seed = true
 structured_output = "schema"
-quirks = ["drop-rejected-param"]
+# tool_choice can hang the server (per litellm), so it is refused, or
+# dropped under fallback.
+quirks = ["drop-rejected-param", "no-tool-choice"]
