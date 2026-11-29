@@ -2,18 +2,22 @@
 go = "1.27"
 golangci-lint = "2.15"
 
+[tasks.workspace]
+description = "Create go.work for the core and CLI modules"
+run = "test -f go.work || go work init . ./cmd/gollmiver"
+
 [tasks.fmt]
 description = "Check formatting"
 run = 'test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }'
 
 [tasks.vet]
-run = "go vet ./..."
+run = "go vet ./... ./cmd/gollmiver/..."
 
 [tasks.test]
-run = "go test -race ./..."
+run = "go test -race ./... ./cmd/gollmiver/..."
 
 [tasks.lint]
-run = "golangci-lint run ./..."
+run = "golangci-lint run ./... ./cmd/gollmiver/..."
 
 [tasks.check]
 description = "Run everything CI runs"
