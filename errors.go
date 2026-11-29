@@ -44,6 +44,11 @@ type Error struct {
 	// RetryAfter is how long the provider asked callers to wait.
 	RetryAfter time.Duration
 
+	// Body is the provider's raw response body, if one arrived. It is
+	// kept for debugging, or for callers that want to repair a reply
+	// gollmiver could not read.
+	Body string
+
 	Wire Wire
 
 	// Err is the underlying error, e.g. ErrMissingParam or a network error.
