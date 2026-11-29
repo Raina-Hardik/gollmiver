@@ -35,6 +35,11 @@ func init() {
 		Before:   samplingNeedsEffortNone,
 	})
 	gollmiver.RegisterQuirk(gollmiver.Quirk{
+		Name:     "no-forced-tool-choice",
+		Fallback: true,
+		Before:   noForcedToolChoice,
+	})
+	gollmiver.RegisterQuirk(gollmiver.Quirk{
 		Name:     "clamp-temperature",
 		Fallback: true,
 		Before:   clampTemperature,
@@ -120,4 +125,19 @@ func samplingNeedsEffortNone(req *gollmiver.Request, spec gollmiver.ModelSpec) [
 		req.TopP = nil
 	}
 	return adj
+}
+
+// noForcedToolChoice turns a required or named tool choice into auto, for
+// models that only accept auto and none.
+func noForcedToolChoice(req *gollmiver.Request, _ gollmiver.ModelSpec) []gollmiver.Adjustment {
+	tc := req.ToolChoice
+	if tc == nil || (tc.Mode != gollmiver.ToolChoiceRequired && tc.Mode != gollmiver.ToolChoiceTool) {
+		return nil
+	}
+	from := string(tc.Mode)
+	if tc.Mode == gollmiver.ToolChoiceTool {
+		from += ":" + tc.Name
+	}
+	req.ToolChoice = &gollmiver.ToolChoice{Mode: gollmiver.ToolChoiceAuto}
+	return []gollmiver.Adjustment{{Param: "tool_choice", From: from, To: "auto", Reason: "the model does not accept forced tool choice"}}
 }
