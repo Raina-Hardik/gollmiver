@@ -323,7 +323,19 @@ func TestQuirksFromUserMatrix(t *testing.T) {
 	s, ts := newServer(t, reply{fixture: "complete.json"})
 	req := hello()
 	req.Seed = new(int64(1))
-	r, err := newProvider(t, ts, func(c *gollmiver.Config) { c.Matrix = m }).Complete(context.Background(), req)
+
+	// Fallback off: refused before anything is sent.
+	_, err = newProvider(t, ts, func(c *gollmiver.Config) { c.Matrix = m }).Complete(context.Background(), req)
+	if !errors.Is(err, gollmiver.ErrUnsupported) || len(s.bodies) != 0 {
+		t.Fatalf("fallback off: err = %v, sent %d requests; want ErrUnsupported and none", err, len(s.bodies))
+	}
+
+	// Fallback on: seed is dropped and recorded.
+	r, err := newProvider(t, ts, func(c *gollmiver.Config) {
+		c.Matrix = m
+		c.Fallback = true
+		c.Logger = slog.New(slog.DiscardHandler)
+	}).Complete(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
 	}

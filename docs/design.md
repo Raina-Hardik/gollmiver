@@ -79,8 +79,12 @@ quirks = ["clamp-temperature"]
 A quirk can:
 
 - adjust a request before it is sent, or
-- recover after the provider rejects one. This runs only when fallback is
-  enabled, and logs a warning unless disabled.
+- recover after the provider rejects one.
+
+A change that alters what the caller asked for (dropping, clamping or filling
+in a value) needs fallback enabled. With fallback on, the change is made and
+logged as a warning. With it off, the call fails before anything is sent:
+`ErrUnsupported`, or `ErrMissingParam` for a missing value.
 
 Every change a quirk makes is recorded.
 

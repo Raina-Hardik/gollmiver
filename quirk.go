@@ -2,6 +2,7 @@ package gollmiver
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 )
 
@@ -14,12 +15,19 @@ import (
 type Quirk struct {
 	Name string
 
-	// Fallback makes Before run only when Config.Fallback is on. Use it
-	// for quirks that supply a value the caller left unset, like a
-	// required max_tokens.
+	// Fallback marks a quirk that changes what the caller asked for:
+	// dropping or changing a value they set, or filling one they left
+	// unset. With Config.Fallback on, its changes are applied and logged as
+	// warnings. With it off, a change it would make fails the call before
+	// anything is sent: ErrMissingParam for a filled-in value,
+	// ErrUnsupported otherwise.
+	//
+	// Leave it false only for changes that keep the caller's meaning, like
+	// renaming a field.
 	Fallback bool
 
-	// Before adjusts a request before it is sent.
+	// Before adjusts a request before it is sent. It must replace fields,
+	// not mutate what they point to, because it may run on a copy.
 	Before func(req *Request, spec ModelSpec) []Adjustment
 
 	// Recover adjusts a request the provider rejected, so it can be sent
@@ -43,13 +51,21 @@ func RegisterQuirk(q Quirk) {
 func Quirks() []string { return quirks.names() }
 
 // ApplyQuirks runs the Before hook of each quirk in spec on req. Drivers
-// call it before building the request body. Fallback quirks run only when
-// fallback is on, and log a warning for each change.
-func ApplyQuirks(req *Request, spec ModelSpec, fallback bool, log *slog.Logger) []Adjustment {
+// call it before building the request body. See Quirk.Fallback for how
+// fallback changes what it does. On error, req is unchanged by the failing
+// quirk and the returned adjustments are those already applied.
+func ApplyQuirks(req *Request, spec ModelSpec, fallback bool, log *slog.Logger) ([]Adjustment, error) {
 	var out []Adjustment
 	for _, name := range spec.Quirks {
 		q, _ := quirks.get(name)
-		if q.Before == nil || (q.Fallback && !fallback) {
+		if q.Before == nil {
+			continue
+		}
+		if q.Fallback && !fallback {
+			trial := *req
+			if adj := q.Before(&trial, spec); len(adj) > 0 {
+				return out, refuse(q.Name, adj[0])
+			}
 			continue
 		}
 		adj := stamp(q.Name, q.Before(req, spec))
@@ -58,7 +74,16 @@ func ApplyQuirks(req *Request, spec ModelSpec, fallback bool, log *slog.Logger) 
 		}
 		out = append(out, adj...)
 	}
-	return out
+	return out, nil
+}
+
+// refuse turns the change a fallback quirk would make into an error.
+func refuse(quirk string, a Adjustment) error {
+	kind := ErrUnsupported
+	if a.From == nil {
+		kind = ErrMissingParam
+	}
+	return fmt.Errorf("%w: %s: %s (quirk %s; enable fallback to let gollmiver adjust it)", kind, a.Param, a.Reason, quirk)
 }
 
 // RecoverQuirks asks each quirk in spec to fix a rejected request. Drivers

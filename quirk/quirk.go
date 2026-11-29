@@ -10,20 +10,24 @@ import (
 
 func init() {
 	gollmiver.RegisterQuirk(gollmiver.Quirk{
-		Name:   "no-temperature",
-		Before: drop("temperature", func(r *gollmiver.Request) **float64 { return &r.Temperature }),
+		Name:     "no-temperature",
+		Fallback: true,
+		Before:   drop("temperature", func(r *gollmiver.Request) **float64 { return &r.Temperature }),
 	})
 	gollmiver.RegisterQuirk(gollmiver.Quirk{
-		Name:   "no-top-p",
-		Before: drop("top_p", func(r *gollmiver.Request) **float64 { return &r.TopP }),
+		Name:     "no-top-p",
+		Fallback: true,
+		Before:   drop("top_p", func(r *gollmiver.Request) **float64 { return &r.TopP }),
 	})
 	gollmiver.RegisterQuirk(gollmiver.Quirk{
-		Name:   "no-seed",
-		Before: drop("seed", func(r *gollmiver.Request) **int64 { return &r.Seed }),
+		Name:     "no-seed",
+		Fallback: true,
+		Before:   drop("seed", func(r *gollmiver.Request) **int64 { return &r.Seed }),
 	})
 	gollmiver.RegisterQuirk(gollmiver.Quirk{
-		Name:   "clamp-temperature",
-		Before: clampTemperature,
+		Name:     "clamp-temperature",
+		Fallback: true,
+		Before:   clampTemperature,
 	})
 	gollmiver.RegisterQuirk(gollmiver.Quirk{
 		Name:     "default-max-tokens",

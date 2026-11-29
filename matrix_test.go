@@ -114,7 +114,10 @@ func TestSpecUnknownQuirk(t *testing.T) {
 func TestApplyQuirksRecordsChanges(t *testing.T) {
 	req := gollmiver.Request{Temperature: new(0.9), Seed: new(int64(7))}
 	s := gollmiver.ModelSpec{Quirks: []string{"no-temperature", "no-seed"}}
-	adj := gollmiver.ApplyQuirks(&req, s, false, nil)
+	adj, err := gollmiver.ApplyQuirks(&req, s, true, discard)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if req.Temperature != nil || req.Seed != nil {
 		t.Errorf("params not dropped: %+v", req)
 	}
@@ -123,18 +126,34 @@ func TestApplyQuirksRecordsChanges(t *testing.T) {
 	}
 }
 
+var discard = slog.New(slog.DiscardHandler)
+
 func TestApplyQuirksLeavesUnsetAlone(t *testing.T) {
-	var req gollmiver.Request
 	s := gollmiver.ModelSpec{Quirks: []string{"no-temperature", "clamp-temperature"}, MaxTemperature: new(0.6)}
-	if adj := gollmiver.ApplyQuirks(&req, s, true, nil); len(adj) != 0 || req.Temperature != nil {
-		t.Errorf("quirks touched unset fields: %+v %+v", adj, req)
+	for _, fallback := range []bool{false, true} {
+		var req gollmiver.Request
+		if adj, err := gollmiver.ApplyQuirks(&req, s, fallback, discard); err != nil || len(adj) != 0 || req.Temperature != nil {
+			t.Errorf("fallback=%v: quirks touched unset fields: %+v %v", fallback, adj, err)
+		}
+	}
+}
+
+func TestFallbackOffRefusesChanges(t *testing.T) {
+	s := gollmiver.ModelSpec{Quirks: []string{"no-temperature"}}
+	req := gollmiver.Request{Temperature: new(0.9)}
+	_, err := gollmiver.ApplyQuirks(&req, s, false, discard)
+	if !errors.Is(err, gollmiver.ErrUnsupported) || !strings.Contains(err.Error(), "temperature") {
+		t.Errorf("err = %v, want ErrUnsupported naming temperature", err)
+	}
+	if req.Temperature == nil || *req.Temperature != 0.9 {
+		t.Error("the refused quirk changed the request")
 	}
 }
 
 func TestClampTemperature(t *testing.T) {
 	req := gollmiver.Request{Temperature: new(0.9)}
 	s := gollmiver.ModelSpec{Quirks: []string{"clamp-temperature"}, MaxTemperature: new(0.6)}
-	adj := gollmiver.ApplyQuirks(&req, s, false, nil)
+	adj, _ := gollmiver.ApplyQuirks(&req, s, true, discard)
 	if *req.Temperature != 0.6 || len(adj) != 1 || adj[0].To != 0.6 {
 		t.Errorf("temperature %v, adjustments %+v", *req.Temperature, adj)
 	}
@@ -144,14 +163,14 @@ func TestFallbackQuirksAreGatedAndWarn(t *testing.T) {
 	s := gollmiver.ModelSpec{Quirks: []string{"default-max-tokens"}, MaxOutputTokens: 4096}
 
 	var off gollmiver.Request
-	if adj := gollmiver.ApplyQuirks(&off, s, false, nil); len(adj) != 0 || off.MaxTokens != nil {
-		t.Errorf("fallback quirk ran with fallback off: %+v", adj)
+	if _, err := gollmiver.ApplyQuirks(&off, s, false, nil); !errors.Is(err, gollmiver.ErrMissingParam) || off.MaxTokens != nil {
+		t.Errorf("fallback off: err = %v, max_tokens = %v; want ErrMissingParam and no change", err, off.MaxTokens)
 	}
 
 	var buf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&buf, nil))
 	var on gollmiver.Request
-	adj := gollmiver.ApplyQuirks(&on, s, true, log)
+	adj, _ := gollmiver.ApplyQuirks(&on, s, true, log)
 	if on.MaxTokens == nil || *on.MaxTokens != 4096 || len(adj) != 1 {
 		t.Errorf("fallback quirk did not fill max_tokens: %+v", adj)
 	}
@@ -173,7 +192,7 @@ func TestRecoverQuirks(t *testing.T) {
 	})
 	s := gollmiver.ModelSpec{Quirks: []string{"test-drop-seed-on-reject"}}
 	req := gollmiver.Request{Seed: new(int64(1))}
-	if adj := gollmiver.ApplyQuirks(&req, s, true, nil); len(adj) != 0 {
+	if adj, _ := gollmiver.ApplyQuirks(&req, s, true, nil); len(adj) != 0 {
 		t.Error("a Recover-only quirk ran before sending")
 	}
 	adj := gollmiver.RecoverQuirks(&req, s, &gollmiver.Error{StatusCode: 400, Err: errors.New("bad seed")}, nil)
