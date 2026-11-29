@@ -34,6 +34,9 @@ func init() {
 	gollmiver.RegisterEmbedder(Name, func(cfg gollmiver.Config) (gollmiver.Embedder, error) {
 		return openaicompat.NewEmbedder(cfg, Dialect)
 	})
+	gollmiver.RegisterImageGenerator(Name, func(cfg gollmiver.Config) (gollmiver.ImageGenerator, error) {
+		return openaicompat.NewImageGenerator(cfg, Dialect)
+	})
 }
 
 // Dialect is OpenAI's dialect of the compatible API.
