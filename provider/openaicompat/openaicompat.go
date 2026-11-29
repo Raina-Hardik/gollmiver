@@ -26,6 +26,7 @@ import (
 
 	"github.com/agnisys/gollmiver"
 	"github.com/agnisys/gollmiver/internal/driverkit"
+	"github.com/agnisys/gollmiver/internal/toolname"
 	_ "github.com/agnisys/gollmiver/quirk"
 )
 
@@ -126,7 +127,8 @@ func (p *Provider) Capabilities() gollmiver.Capabilities {
 
 // Complete sends a request and returns the whole reply.
 func (p *Provider) Complete(ctx context.Context, req gollmiver.Request) (*gollmiver.Response, error) {
-	resp, wire, err := p.kit.Send(ctx, req, false)
+	names := toolname.For(req)
+	resp, wire, err := p.kit.Send(ctx, names.Wire(req), false)
 	if err != nil {
 		return nil, err
 	}
@@ -149,6 +151,7 @@ func (p *Provider) Complete(ctx context.Context, req gollmiver.Request) (*gollmi
 		return nil, p.kit.FailBody(wire, resp.StatusCode, body, err)
 	}
 	out.Wire = *wire
+	names.Response(out)
 	return out, nil
 }
 

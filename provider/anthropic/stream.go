@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/agnisys/gollmiver"
+	"github.com/agnisys/gollmiver/internal/toolname"
 )
 
 // event is one SSE event of a streamed reply.
@@ -35,8 +36,9 @@ type delta struct {
 // Stream sends a request with stream=true and yields the reply as it
 // arrives. See gollmiver.Stream for the rules it follows.
 func (p *Provider) Stream(ctx context.Context, req gollmiver.Request) gollmiver.Stream {
-	return gollmiver.Once(func(yield func(gollmiver.Chunk, error) bool) {
-		resp, wire, err := p.kit.Send(ctx, req, true)
+	names := toolname.For(req)
+	return names.Stream(gollmiver.Once(func(yield func(gollmiver.Chunk, error) bool) {
+		resp, wire, err := p.kit.Send(ctx, names.Wire(req), true)
 		if err != nil {
 			yield(gollmiver.Chunk{}, err)
 			return
@@ -142,7 +144,7 @@ func (p *Provider) Stream(ctx context.Context, req gollmiver.Request) gollmiver.
 		r := m.response()
 		r.Wire = *wire
 		yield(gollmiver.Chunk{Response: r}, nil)
-	})
+	}))
 }
 
 func cmpOr(a, b string) string {
