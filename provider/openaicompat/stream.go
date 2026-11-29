@@ -15,7 +15,7 @@ import (
 // arrives. See gollmiver.Stream for the rules it follows.
 func (p *Provider) Stream(ctx context.Context, req gollmiver.Request) gollmiver.Stream {
 	return gollmiver.Once(func(yield func(gollmiver.Chunk, error) bool) {
-		resp, wire, err := p.send(ctx, req, true)
+		resp, wire, err := p.kit.Send(ctx, req, true)
 		if err != nil {
 			yield(gollmiver.Chunk{}, err)
 			return
@@ -41,13 +41,13 @@ func (p *Provider) Stream(ctx context.Context, req gollmiver.Request) gollmiver.
 			}
 			var ev chatResponse
 			if err := json.Unmarshal(data, &ev); err != nil {
-				e := p.fail(wire, resp.StatusCode, fmt.Errorf("decode stream event: %w", err))
+				e := p.kit.Fail(wire, resp.StatusCode, fmt.Errorf("decode stream event: %w", err))
 				e.Body = string(data)
 				yield(gollmiver.Chunk{}, e)
 				return
 			}
 			if ev.Error != nil {
-				e := p.fail(wire, resp.StatusCode, fmt.Errorf("stream error"))
+				e := p.kit.Fail(wire, resp.StatusCode, fmt.Errorf("stream error"))
 				e.Message, e.Code, e.Body = ev.Error.Message, ev.Error.code(), string(data)
 				yield(gollmiver.Chunk{}, e)
 				return
@@ -83,11 +83,11 @@ func (p *Provider) Stream(ctx context.Context, req gollmiver.Request) gollmiver.
 			}
 		}
 		if err := sc.Err(); err != nil {
-			yield(gollmiver.Chunk{}, p.fail(wire, resp.StatusCode, err))
+			yield(gollmiver.Chunk{}, p.kit.Fail(wire, resp.StatusCode, err))
 			return
 		}
 		if finish == "" {
-			yield(gollmiver.Chunk{}, p.fail(wire, resp.StatusCode, gollmiver.ErrIncompleteStream))
+			yield(gollmiver.Chunk{}, p.kit.Fail(wire, resp.StatusCode, gollmiver.ErrIncompleteStream))
 			return
 		}
 		r := p.response(model, string(text), string(reasoning), calls, finish, u)
