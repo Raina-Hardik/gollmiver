@@ -155,3 +155,26 @@ func TestStreamRetriesBeforeFirstChunk(t *testing.T) {
 		t.Errorf("calls %d, attempts %+v", f.calls, r.Wire.Attempts)
 	}
 }
+
+// noWire fails without recording attempts, like a non-HTTP provider.
+type noWire struct{ calls int }
+
+func (n *noWire) Name() string                         { return "no-wire" }
+func (n *noWire) Capabilities() gollmiver.Capabilities { return gollmiver.Capabilities{} }
+func (n *noWire) Complete(context.Context, gollmiver.Request) (*gollmiver.Response, error) {
+	n.calls++
+	if n.calls == 1 {
+		return nil, &gollmiver.Error{StatusCode: 503}
+	}
+	return &gollmiver.Response{}, nil
+}
+func (n *noWire) Stream(context.Context, gollmiver.Request) gollmiver.Stream { return nil }
+
+func TestErrorWithoutAttempts(t *testing.T) {
+	n := &noWire{}
+	var s sleeps
+	r, err := gollmiver.Wrap(n, retry.New(retry.Policy{Sleep: s.sleep, Jitter: -1})).Complete(context.Background(), gollmiver.Request{})
+	if err != nil || n.calls != 2 || len(r.Wire.Attempts) != 1 || r.Wire.Attempts[0].Class != gollmiver.ClassOverloaded {
+		t.Errorf("err %v, calls %d, attempts %+v", err, n.calls, r.Wire.Attempts)
+	}
+}

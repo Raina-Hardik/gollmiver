@@ -142,7 +142,13 @@ func (t *tries) next(ctx context.Context, p Policy, err error) (done bool, out e
 	if !errors.As(err, &e) {
 		return true, err
 	}
-	t.attempts = append(t.attempts, e.Wire.Attempts...)
+	if len(e.Wire.Attempts) > 0 {
+		t.attempts = append(t.attempts, e.Wire.Attempts...)
+	} else {
+		// No HTTP attempt was recorded (e.g. a non-HTTP provider, or an
+		// error raised before sending); record this try anyway.
+		t.attempts = append(t.attempts, gollmiver.Attempt{StatusCode: e.StatusCode, Err: e.Error(), Class: e.Class()})
+	}
 	if t.n >= p.MaxAttempts || !p.Retryable(e) {
 		return true, t.final(e)
 	}

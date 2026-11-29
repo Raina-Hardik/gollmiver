@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/agnisys/gollmiver"
+	"github.com/agnisys/gollmiver/internal/conformance"
 	"github.com/agnisys/gollmiver/provider/openaicompat"
 )
 
@@ -649,5 +650,19 @@ func TestThinkTags(t *testing.T) {
 	rp, _ := r.Message.Parts[0].(gollmiver.ReasoningPart)
 	if r.Text() != "Hello!" || rp.Text != "User says hi." {
 		t.Errorf("text %q, reasoning %+v", r.Text(), r.Message.Parts)
+	}
+}
+
+func TestStreamStall(t *testing.T) {
+	url := conformance.StallServer(t, "data: {\"id\":\"c\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hel\"},\"finish_reason\":null}]}\n\n")
+	p, err := openaicompat.New(gollmiver.Config{BaseURL: url, Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := gollmiver.Wrap(p, gollmiver.StreamIdleTimeout(100*time.Millisecond)).Stream(context.Background(), hello())
+	_, err = gollmiver.Collect(s)
+	var e *gollmiver.Error
+	if !errors.As(err, &e) || !errors.Is(err, gollmiver.ErrStreamIdle) || e.Partial.Text() != "Hel" || len(e.Wire.Attempts) != 1 {
+		t.Errorf("err = %v, partial %+v", err, e)
 	}
 }

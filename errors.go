@@ -54,6 +54,11 @@ type Error struct {
 
 	Wire Wire
 
+	// Partial is what a stream delivered before it failed, when known
+	// (e.g. after ErrStreamIdle). Its reasoning has no signatures, so it
+	// cannot be replayed to providers that check history.
+	Partial *Response
+
 	// Err is the underlying error, e.g. ErrMissingParam or a network error.
 	Err error
 }
