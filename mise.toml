@@ -21,4 +21,4 @@ depends = ["fmt", "vet", "test", "lint"]
 
 [tasks.record]
 description = "Record provider fixtures with real API keys from .env (costs money)"
-run = 'set -a; [ -f .env ] && . ./.env; set +a; GOLLMIVER_RECORD=1 go test ./... -run "^TestRecord$" -count=1 -v'
+run = 'set -a; [ -f .env ] && . ./.env; set +a; GOLLMIVER_RECORD=1 go test ./... -run "^(TestRecord|TestLiveProbes)$" -count=1 -v'
