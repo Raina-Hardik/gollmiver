@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/agnisys/gollmiver"
@@ -25,6 +26,9 @@ type Scenario struct {
 	Stream bool
 	Req    func() gollmiver.Request
 	Check  func(t *testing.T, r *gollmiver.Response, err error)
+
+	// Steps, if set, replaces Req for scenarios that need several calls.
+	Steps func(p gollmiver.Provider) (*gollmiver.Response, error)
 }
 
 // Scenarios is the suite.
@@ -51,6 +55,13 @@ var Scenarios = []Scenario{
 				t.Errorf("not JSON: %q", r.Text())
 			}
 		},
+	},
+	{
+		// The reply, reasoning and tool call included, goes back unchanged
+		// with a tool result. Providers that check history reject edits.
+		Name:  "tool_roundtrip",
+		Steps: toolRoundTrip,
+		Check: wantText,
 	},
 	{
 		Name: "error_model",
@@ -83,11 +94,17 @@ func ask(text string) gollmiver.Request {
 	return gollmiver.Request{Messages: []gollmiver.Message{gollmiver.User(text)}, MaxTokens: new(1024)}
 }
 
+// AskWeather is the request the tool scenarios send.
+func AskWeather() gollmiver.Request { return askWeather() }
+
 func askWeather() gollmiver.Request {
 	r := ask("What's the weather in Paris right now? Use the tool.")
 	r.Tools = []gollmiver.Tool{WeatherTool}
 	return r
 }
+
+// WantText checks for a plain text reply.
+func WantText(t *testing.T, r *gollmiver.Response, err error) { t.Helper(); wantText(t, r, err) }
 
 func wantText(t *testing.T, r *gollmiver.Response, err error) {
 	t.Helper()
@@ -113,8 +130,39 @@ func wantWeatherCall(t *testing.T, r *gollmiver.Response, err error) {
 	}
 }
 
+func toolRoundTrip(p gollmiver.Provider) (*gollmiver.Response, error) {
+	return ToolRoundTrip(p, askWeather(), nil)
+}
+
+// ToolRoundTrip asks for a tool call, sends the reply back unchanged with a
+// result, and returns the final reply. firstCheck, if set, inspects the
+// first reply.
+func ToolRoundTrip(p gollmiver.Provider, req gollmiver.Request, firstCheck func(*gollmiver.Response) error) (*gollmiver.Response, error) {
+	first, err := p.Complete(context.Background(), req)
+	if err != nil {
+		return nil, err
+	}
+	calls := first.Message.ToolCalls()
+	if len(calls) == 0 {
+		return nil, errors.New("first reply made no tool call")
+	}
+	if firstCheck != nil {
+		if err := firstCheck(first); err != nil {
+			return nil, err
+		}
+	}
+	req.Messages = append(req.Messages, first.Message)
+	for _, c := range calls {
+		req.Messages = append(req.Messages, gollmiver.ToolResult(c.ID, `{"temp_c": 18, "sky": "clear"}`))
+	}
+	return p.Complete(context.Background(), req)
+}
+
 // Run sends the scenario's request.
 func Run(p gollmiver.Provider, sc Scenario) (*gollmiver.Response, error) {
+	if sc.Steps != nil {
+		return sc.Steps(p)
+	}
 	if sc.Stream {
 		return gollmiver.Collect(p.Stream(context.Background(), sc.Req()))
 	}
@@ -130,6 +178,9 @@ type Suite struct {
 	// Skip names scenarios this provider can't run.
 	Skip []string
 
+	// Extra adds provider-specific scenarios.
+	Extra []Scenario
+
 	// Live builds the provider for recording, sending through client.
 	Live func(t *testing.T, client *http.Client) gollmiver.Provider
 
@@ -138,7 +189,8 @@ type Suite struct {
 }
 
 func (s Suite) scenarios() []Scenario {
-	return slices.DeleteFunc(slices.Clone(Scenarios), func(sc Scenario) bool { return slices.Contains(s.Skip, sc.Name) })
+	all := append(slices.Clone(Scenarios), s.Extra...)
+	return slices.DeleteFunc(all, func(sc Scenario) bool { return slices.Contains(s.Skip, sc.Name) })
 }
 
 func (s Suite) fixture(sc Scenario) string {
@@ -168,16 +220,22 @@ func (s Suite) Replay(t *testing.T) {
 	for _, sc := range s.scenarios() {
 		t.Run(sc.Name, func(t *testing.T) {
 			path := s.fixture(sc)
-			body, err := os.ReadFile(path)
-			if err != nil {
+			if _, err := os.Stat(path); err != nil {
 				t.Fatalf("%v (run `mise run record`)", err)
 			}
-			status := record.Status(t, path)
+			var n atomic.Int32
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				if strings.HasSuffix(path, ".sse") {
+				p := record.Nth(path, int(n.Add(1)))
+				body, err := os.ReadFile(p)
+				if err != nil {
+					t.Errorf("no fixture for request %d: %v", n.Load(), err)
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				if strings.HasSuffix(p, ".sse") {
 					w.Header().Set("Content-Type", "text/event-stream")
 				}
-				w.WriteHeader(status)
+				w.WriteHeader(record.Status(t, p))
 				_, _ = w.Write(body)
 			}))
 			defer ts.Close()
