@@ -1,0 +1,10 @@
+name: Feature request
+description: A new provider, quirk or feature.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What and why
+    validations:
+      required: true

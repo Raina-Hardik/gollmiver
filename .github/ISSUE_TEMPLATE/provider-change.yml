@@ -1,0 +1,21 @@
+name: Provider changed its API
+description: A call that used to work now fails or behaves differently.
+labels: [provider-change]
+body:
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and model
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Error or unexpected reply
+      description: Leave out API keys.
+    validations:
+      required: true
+  - type: input
+    id: when
+    attributes:
+      label: Roughly when it started
