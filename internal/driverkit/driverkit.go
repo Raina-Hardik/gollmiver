@@ -61,6 +61,11 @@ func (k *Kit) Send(ctx context.Context, req gollmiver.Request, stream bool) (*ht
 	if wire.Adjustments, err = gollmiver.ApplyQuirks(&req, spec, k.Config.Fallback, k.Config.Logger); err != nil {
 		return nil, wire, k.Fail(wire, 0, err)
 	}
+	adj, err := gollmiver.CheckEffort(&req, spec, k.Config.Fallback, k.Config.Logger)
+	if err != nil {
+		return nil, wire, k.Fail(wire, 0, err)
+	}
+	wire.Adjustments = append(wire.Adjustments, adj...)
 
 	recovered := false
 	for {

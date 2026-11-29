@@ -1,0 +1,1 @@
+{"id":"c","model":"qwen3","choices":[{"index":0,"message":{"role":"assistant","content":"<think>\nUser says hi.\n</think>\n\nHello!"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":9,"total_tokens":12}}
