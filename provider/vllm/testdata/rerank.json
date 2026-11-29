@@ -1,0 +1,1 @@
+{"id":"rerank-1","model":"BAAI/bge-reranker-v2-m3","usage":{"total_tokens":42},"results":[{"index":1,"document":{"text":"Paris is the capital of France."},"relevance_score":0.98},{"index":0,"document":{"text":"Bananas are yellow."},"relevance_score":0.01},{"index":2,"document":{"text":"France is in Europe."},"relevance_score":0.40}]}

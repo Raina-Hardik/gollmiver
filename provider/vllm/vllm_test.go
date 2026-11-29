@@ -2,6 +2,7 @@ package vllm_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/agnisys/gollmiver"
@@ -29,5 +30,24 @@ func TestDefaultEndpoint(t *testing.T) {
 	}
 	if r.Text() == "" {
 		t.Error("no reply text")
+	}
+}
+
+func TestRerank(t *testing.T) {
+	c := conformance.NewCapture(t, "testdata/rerank.json")
+	r, err := gollmiver.NewReranker(gollmiver.Config{Driver: "vllm", Model: "BAAI/bge-reranker-v2-m3", HTTPClient: c.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := []string{"Bananas are yellow.", "Paris is the capital of France.", "France is in Europe."}
+	out, err := r.Rerank(context.Background(), gollmiver.RerankRequest{Query: "capital of France", Documents: docs, TopN: new(3)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Request.URL.String() != "http://localhost:8000/v1/rerank" || !strings.Contains(string(c.Body), `"top_n":3`) {
+		t.Errorf("request %s %s", c.Request.URL, c.Body)
+	}
+	if len(out.Results) != 3 || out.Results[0].Index != 1 || out.Results[1].Index != 2 || out.Usage.TotalTokens != 42 {
+		t.Errorf("results = %+v", out)
 	}
 }

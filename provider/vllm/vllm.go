@@ -33,6 +33,9 @@ func init() {
 	gollmiver.RegisterEmbedder(Name, func(cfg gollmiver.Config) (gollmiver.Embedder, error) {
 		return openaicompat.NewEmbedder(cfg, Dialect)
 	})
+	gollmiver.RegisterReranker(Name, func(cfg gollmiver.Config) (gollmiver.Reranker, error) {
+		return openaicompat.NewReranker(cfg, Dialect)
+	})
 }
 
 // Dialect is vLLM's dialect of the compatible API.

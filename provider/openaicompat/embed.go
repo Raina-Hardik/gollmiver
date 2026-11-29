@@ -21,6 +21,9 @@ func init() {
 	gollmiver.RegisterImageGenerator(Name, func(cfg gollmiver.Config) (gollmiver.ImageGenerator, error) {
 		return NewImageGenerator(cfg, Dialect{Driver: Name})
 	})
+	gollmiver.RegisterReranker(Name, func(cfg gollmiver.Config) (gollmiver.Reranker, error) {
+		return NewReranker(cfg, Dialect{Driver: Name})
+	})
 	gollmiver.RegisterSpeaker(Name, func(cfg gollmiver.Config) (gollmiver.Speaker, error) {
 		return NewAudio(cfg, Dialect{Driver: Name})
 	})
