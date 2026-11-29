@@ -83,6 +83,10 @@ type ImagePart struct {
 	MediaType string // e.g. "image/png"; required with Data
 	Data      []byte
 	URL       string
+
+	// Detail is a resolution hint ("low", "high", "auto") for providers
+	// that take one. Others ignore it.
+	Detail string
 }
 
 // ReasoningPart is a model's reasoning, as returned by the provider.

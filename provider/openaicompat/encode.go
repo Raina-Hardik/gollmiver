@@ -114,7 +114,11 @@ func (p *Provider) encodeMessage(m gollmiver.Message) (map[string]any, error) {
 				}
 				url = "data:" + pt.MediaType + ";base64," + base64.StdEncoding.EncodeToString(pt.Data)
 			}
-			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
+			img := map[string]any{"url": url}
+			if pt.Detail != "" {
+				img["detail"] = pt.Detail
+			}
+			parts = append(parts, map[string]any{"type": "image_url", "image_url": img})
 			onlyText = false
 		case gollmiver.ToolCall:
 			if m.Role != gollmiver.RoleAssistant {

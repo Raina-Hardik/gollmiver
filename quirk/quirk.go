@@ -3,6 +3,7 @@
 package quirk
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"github.com/agnisys/gollmiver"
@@ -38,6 +39,10 @@ func init() {
 		Name:     "no-forced-tool-choice",
 		Fallback: true,
 		Before:   noForcedToolChoice,
+	})
+	gollmiver.RegisterQuirk(gollmiver.Quirk{
+		Name:    "drop-rejected-param",
+		Recover: dropRejectedParam,
 	})
 	gollmiver.RegisterQuirk(gollmiver.Quirk{
 		Name:     "clamp-temperature",
@@ -140,4 +145,46 @@ func noForcedToolChoice(req *gollmiver.Request, _ gollmiver.ModelSpec) []gollmiv
 	}
 	req.ToolChoice = &gollmiver.ToolChoice{Mode: gollmiver.ToolChoiceAuto}
 	return []gollmiver.Adjustment{{Param: "tool_choice", From: from, To: "auto", Reason: "the model does not accept forced tool choice"}}
+}
+
+// dropRejectedParam drops a sampling param that an OpenAI-style 400 names in
+// its error.param, so the request can be sent again. It covers models the
+// matrix does not know yet.
+func dropRejectedParam(req *gollmiver.Request, _ gollmiver.ModelSpec, rejected *gollmiver.Error) []gollmiver.Adjustment {
+	if rejected.StatusCode != 400 {
+		return nil
+	}
+	var body struct {
+		Error struct {
+			Param string `json:"param"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(rejected.Body), &body) != nil {
+		return nil
+	}
+	param := body.Error.Param
+	reason := "the provider rejected " + param
+	var from any
+	switch param {
+	case "temperature":
+		if req.Temperature != nil {
+			from, req.Temperature = *req.Temperature, nil
+		}
+	case "top_p":
+		if req.TopP != nil {
+			from, req.TopP = *req.TopP, nil
+		}
+	case "seed":
+		if req.Seed != nil {
+			from, req.Seed = *req.Seed, nil
+		}
+	case "stop":
+		if req.Stop != nil {
+			from, req.Stop = req.Stop, nil
+		}
+	}
+	if from == nil {
+		return nil
+	}
+	return []gollmiver.Adjustment{{Param: param, From: from, Reason: reason}}
 }

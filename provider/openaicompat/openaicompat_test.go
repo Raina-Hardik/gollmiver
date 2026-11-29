@@ -562,3 +562,47 @@ func TestCapabilitiesFromDefaults(t *testing.T) {
 		t.Error("defaults should mark streaming")
 	}
 }
+
+func TestDottedToolNames(t *testing.T) {
+	s, ts := newServer(t, reply{fixture: "tools_dotted.json"})
+	req := hello()
+	req.Tools = []gollmiver.Tool{{Name: "fs.read"}}
+	r, err := newProvider(t, ts).Complete(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := s.body(0)["tools"].([]any)[0].(map[string]any)["function"].(map[string]any)["name"]
+	if sent != "fs_read" || r.Message.ToolCalls()[0].Name != "fs.read" {
+		t.Errorf("sent %v, got back %q", sent, r.Message.ToolCalls()[0].Name)
+	}
+}
+
+func TestImageDetail(t *testing.T) {
+	s, ts := newServer(t, reply{fixture: "complete.json"})
+	req := gollmiver.Request{Messages: []gollmiver.Message{{Role: gollmiver.RoleUser, Parts: []gollmiver.Part{
+		gollmiver.ImagePart{URL: "https://x/y.png", Detail: "high"},
+	}}}}
+	if _, err := newProvider(t, ts).Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	img := s.body(0)["messages"].([]any)[0].(map[string]any)["content"].([]any)[0].(map[string]any)["image_url"].(map[string]any)
+	if img["detail"] != "high" {
+		t.Errorf("image_url = %v", img)
+	}
+}
+
+func TestDropRejectedParam(t *testing.T) {
+	s, ts := newServer(t, reply{status: 400, fixture: "error_temperature.json"}, reply{fixture: "complete.json"})
+	req := hello()
+	req.Temperature = new(0.5)
+	r, err := newProvider(t, ts, func(c *gollmiver.Config) {
+		c.Fallback = true
+		c.Logger = slog.New(slog.DiscardHandler)
+	}).Complete(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, sent := s.body(1)["temperature"]; sent || r.Wire.Adjustments[0].Quirk != "drop-rejected-param" {
+		t.Errorf("retry body %v, adjustments %+v", s.body(1), r.Wire.Adjustments)
+	}
+}

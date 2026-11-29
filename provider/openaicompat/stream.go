@@ -9,13 +9,15 @@ import (
 	"slices"
 
 	"github.com/agnisys/gollmiver"
+	"github.com/agnisys/gollmiver/internal/toolname"
 )
 
 // Stream sends a request with stream=true and yields the reply as it
 // arrives. See gollmiver.Stream for the rules it follows.
 func (p *Provider) Stream(ctx context.Context, req gollmiver.Request) gollmiver.Stream {
-	return gollmiver.Once(func(yield func(gollmiver.Chunk, error) bool) {
-		resp, wire, err := p.kit.Send(ctx, req, true)
+	names := toolname.For(req)
+	return names.Stream(gollmiver.Once(func(yield func(gollmiver.Chunk, error) bool) {
+		resp, wire, err := p.kit.Send(ctx, names.Wire(req), true)
 		if err != nil {
 			yield(gollmiver.Chunk{}, err)
 			return
@@ -93,7 +95,7 @@ func (p *Provider) Stream(ctx context.Context, req gollmiver.Request) gollmiver.
 		r := p.response(model, string(text), string(reasoning), calls, finish, u)
 		r.Wire = *wire
 		yield(gollmiver.Chunk{Response: r}, nil)
-	})
+	}))
 }
 
 // mergeCall folds a tool call fragment into calls, by index.
