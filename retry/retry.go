@@ -5,9 +5,9 @@
 // A call is retried when its error class is retryable (rate limits,
 // overload, 5xx, network, timeouts), never for quota, auth or rejected
 // requests. Waits use exponential backoff with jitter, honour the
-// provider's Retry-After, and stop when the context ends. Every attempt,
-// with its wait, ends up in the final Wire report. A stream is retried only
-// before its first chunk.
+// provider's Retry-After, and stop when the context ends. Policy.Backoff
+// can choose the wait instead. Every attempt, with its wait, ends up in
+// the final Wire report. A stream is retried only before its first chunk.
 package retry
 
 import (
@@ -47,6 +47,13 @@ type Policy struct {
 
 	// Retryable decides whether to retry. Default: the error class says so.
 	Retryable func(*gollmiver.Error) bool
+
+	// Backoff chooses the wait before the next try. It gets the failed
+	// call's error and the number of the try that just failed, starting
+	// at 1. Return 0 to keep the default backoff, which still honours
+	// the provider's Retry-After. A returned wait is used as is, without
+	// jitter. MaxDelay and MaxTotalWait still cap it.
+	Backoff func(e *gollmiver.Error, attempt int) time.Duration
 
 	// Sleep waits, returning early with ctx.Err() if ctx ends. Tests set it.
 	Sleep func(ctx context.Context, d time.Duration) error
@@ -158,6 +165,11 @@ func (t *tries) next(ctx context.Context, p Policy, err error) (done bool, out e
 		base = p.RateLimitDelay
 	}
 	wait := jitter(base<<(t.n-1), p.Jitter)
+	if p.Backoff != nil {
+		if d := p.Backoff(e, t.n); d > 0 {
+			wait = d
+		}
+	}
 	hint := cmp.Or(e.RetryAfter, hintFromMessage(e.Message))
 	wait = min(max(wait, hint), p.MaxDelay)
 	left := p.MaxTotalWait - t.waited
