@@ -178,3 +178,52 @@ func TestErrorWithoutAttempts(t *testing.T) {
 		t.Errorf("err %v, calls %d, attempts %+v", err, n.calls, r.Wire.Attempts)
 	}
 }
+
+func TestBackoffHook(t *testing.T) {
+	f := &flaky{errs: []*gollmiver.Error{{StatusCode: 429}, {StatusCode: 503}, {StatusCode: 500}}}
+	var s sleeps
+	var attempts []int
+	p := retry.Policy{Backoff: func(e *gollmiver.Error, attempt int) time.Duration {
+		attempts = append(attempts, attempt)
+		if e.StatusCode == 429 {
+			return 3 * time.Second
+		}
+		return time.Duration(attempt) * time.Second
+	}}
+	if _, err := wrap(f, p, &s).Complete(context.Background(), gollmiver.Request{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(s) != 3 || s[0] != 3*time.Second || s[1] != 2*time.Second || s[2] != 3*time.Second {
+		t.Errorf("sleeps = %v, want 3s (429), 2s (attempt 2), 3s (attempt 3)", s)
+	}
+	if len(attempts) != 3 || attempts[0] != 1 || attempts[2] != 3 {
+		t.Errorf("attempt numbers = %v, want 1, 2, 3", attempts)
+	}
+}
+
+func TestBackoffZeroKeepsDefaults(t *testing.T) {
+	// Hook returns 0: default backoff and Retry-After both still apply.
+	f := &flaky{errs: []*gollmiver.Error{{StatusCode: 429}, {StatusCode: 429, RetryAfter: 9 * time.Second}}}
+	var s sleeps
+	p := retry.Policy{Backoff: func(*gollmiver.Error, int) time.Duration { return 0 }}
+	if _, err := wrap(f, p, &s).Complete(context.Background(), gollmiver.Request{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(s) != 2 || s[0] != 2*time.Second || s[1] != 9*time.Second {
+		t.Errorf("sleeps = %v, want 2s then the provider's 9s", s)
+	}
+}
+
+func TestBackoffIsCapped(t *testing.T) {
+	// Hook returns a minute, MaxDelay is 5s: expect a single 5s sleep.
+
+	f := &flaky{errs: []*gollmiver.Error{{StatusCode: 429}}}
+	var s sleeps
+	p := retry.Policy{MaxDelay: 5 * time.Second, Backoff: func(*gollmiver.Error, int) time.Duration { return time.Minute }}
+	if _, err := wrap(f, p, &s).Complete(context.Background(), gollmiver.Request{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(s) != 1 || s[0] != 5*time.Second {
+		t.Errorf("sleeps = %v, want 5s", s)
+	}
+}
