@@ -59,6 +59,23 @@ type Wire struct {
 	Attempts []Attempt `json:"attempts,omitempty"`
 }
 
+// SendEvent describes one HTTP attempt. Config.OnSend receives it just
+// before the request is sent.
+type SendEvent struct {
+	// Attempt counts the HTTP attempts of one call, starting at 1. A quirk
+	// recovery counts as an attempt. A retry middleware that calls
+	// WithAttemptBase continues the count across its tries.
+	Attempt int
+
+	// Body is the exact request body. It is a copy: changing it does not
+	// change what is sent.
+	Body []byte
+
+	// Wire is what is known so far: Sent, the quirk Adjustments and the
+	// attempts already made inside this driver call.
+	Wire Wire
+}
+
 // Adjustment is one change a quirk made to a request.
 type Adjustment struct {
 	Quirk  string `json:"quirk"`

@@ -91,7 +91,7 @@ type provider struct {
 func (r *provider) Complete(ctx context.Context, req gollmiver.Request) (*gollmiver.Response, error) {
 	var t tries
 	for {
-		resp, err := r.Provider.Complete(ctx, req)
+		resp, err := r.Provider.Complete(gollmiver.WithAttemptBase(ctx, len(t.attempts)), req)
 		if err == nil {
 			resp.Wire.Attempts = append(t.attempts, resp.Wire.Attempts...)
 			return resp, nil
@@ -107,7 +107,7 @@ func (r *provider) Stream(ctx context.Context, req gollmiver.Request) gollmiver.
 		var t tries
 		for {
 			started, failed := false, error(nil)
-			for c, err := range r.Provider.Stream(ctx, req) {
+			for c, err := range r.Provider.Stream(gollmiver.WithAttemptBase(ctx, len(t.attempts)), req) {
 				if err != nil && !started {
 					failed = err
 					break

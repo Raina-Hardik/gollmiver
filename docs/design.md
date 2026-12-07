@@ -111,6 +111,11 @@ Every change a quirk makes is recorded.
 
 Callers never have to guess what reached the provider.
 
+To see the request before the reply arrives, set `Config.OnSend`. It gets a
+`SendEvent` just before each HTTP attempt, retries and quirk recoveries
+included: the attempt number and a copy of the exact body bytes. A retry
+middleware continues the numbering with `WithAttemptBase`.
+
 ## Config and keys
 
 The `config` package reads named providers from
