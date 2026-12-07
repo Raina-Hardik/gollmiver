@@ -38,6 +38,14 @@ type Config struct {
 	// logger with a discarding handler to silence them.
 	Logger *slog.Logger
 
+	// OnSend is called before each HTTP attempt of a chat call, retries
+	// and quirk recoveries included, with the exact request body. It runs
+	// on the calling goroutine before the request is sent, so a slow
+	// callback delays the call. It is not called when nothing is sent,
+	// e.g. for a missing model or an unsupported parameter. Nil does
+	// nothing.
+	OnSend func(SendEvent)
+
 	// Options holds driver-specific settings.
 	Options map[string]any
 }

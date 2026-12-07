@@ -79,7 +79,7 @@ func (k *Kit) Send(ctx context.Context, req gollmiver.Request, stream bool) (*ht
 			return nil, wire, k.Fail(wire, 0, err)
 		}
 		wire.Sent = k.sent(body)
-		resp, err := k.post(ctx, body, stream)
+		resp, err := k.post(ctx, body, stream, wire)
 		if err != nil {
 			wire.Attempts = append(wire.Attempts, gollmiver.Attempt{Err: err.Error()})
 			e := k.Fail(wire, 0, err)
@@ -145,7 +145,9 @@ func (k *Kit) client() *http.Client {
 	return http.DefaultClient
 }
 
-func (k *Kit) post(ctx context.Context, body map[string]any, stream bool) (*http.Response, error) {
+// post sends body as one HTTP attempt. Config.OnSend sees the exact bytes
+// just before they go out.
+func (k *Kit) post(ctx context.Context, body map[string]any, stream bool, wire *gollmiver.Wire) (*http.Response, error) {
 	data, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -153,6 +155,13 @@ func (k *Kit) post(ctx context.Context, body map[string]any, stream bool) (*http
 	hr, err := k.NewRequest(ctx, data, stream)
 	if err != nil {
 		return nil, err
+	}
+	if k.Config.OnSend != nil {
+		k.Config.OnSend(gollmiver.SendEvent{
+			Attempt: gollmiver.AttemptBase(ctx) + len(wire.Attempts) + 1,
+			Body:    slices.Clone(data),
+			Wire:    CloneWire(*wire),
+		})
 	}
 	return k.client().Do(hr)
 }
