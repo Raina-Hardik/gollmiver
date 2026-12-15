@@ -101,6 +101,11 @@ logged as a warning. With it off, the call fails before anything is sent:
 
 Every change a quirk makes is recorded.
 
+To key a stored reply on how a model is sent, use `gollmiver.Profile(driver,
+model)`. It returns `driver/N:hash`. `N` is the driver's encoder version,
+bumped by hand when its encoder changes what it sends. `hash` covers the
+resolved `ModelSpec`, so a `defaults.toml` edit moves it without a bump.
+
 ## What was sent
 
 `Response.Wire` and errors both carry a report:
